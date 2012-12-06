@@ -43,6 +43,12 @@
             android:name=".VirtualBoardsMap"
             android:label="@string/st_inf_name" >
         </activity>
+        <activity
+            android:name=".VirtualBoardsStationChoice"
+            android:label="@string/gps_station_choice_name"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Dialog" >
+        </activity>
         <!-- Google Maps карта -->
         <activity
             android:name=".VirtualBoardsMapGPS"
