@@ -112,6 +112,11 @@
             android:name=".About"
             android:label="@string/about_label"
             android:theme="@android:style/Theme.Dialog" >
+            <intent-filter>
+                <action android:name="android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
     </application>
 
