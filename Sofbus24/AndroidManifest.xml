@@ -60,6 +60,12 @@
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.Dialog" >
         </activity>
+        <activity
+            android:name=".VirtualBoardsHelp"
+            android:label="@string/vb_help_title"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Dialog" >
+        </activity>
         <!-- Google Maps карта -->
         <activity
             android:name=".VirtualBoardsMapGPS"
