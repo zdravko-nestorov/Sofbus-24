@@ -17,10 +17,10 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 import bg.znestorov.sofbus24.gps.HtmlRequestSumc;
-import bg.znestorov.sofbus24.gps.HtmlResultSumcChoice;
+import bg.znestorov.sofbus24.gps.station_choice.HtmlResultSumcChoice;
+import bg.znestorov.sofbus24.gps.station_choice.VBStationChoiceAdapter;
 import bg.znestorov.sofbus24.station_database.GPSStation;
 import bg.znestorov.sofbus24.utils.Constants;
-import bg.znestorov.sofbus24.vb_station_choice.VBStationChoiceAdapter;
 
 public class VirtualBoardsStationChoice extends ListActivity {
 
