@@ -6,6 +6,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.logging.Logger;
 
+import bg.znestorov.sobusf24.metro.utils.Constants;
+
 /**
  * Responsible for sending a HTTP GET request to the SKGT site and retrieve
  * information about the DIRECTIONs and STATIONs of the METRO
@@ -29,6 +31,7 @@ public class HtmlRequest {
 
 		try {
 			logger.info("Start retrieving information about Metro directions and schedule...");
+			long startTime = System.currentTimeMillis();
 
 			URL url = new URL(Constants.METRO_SCHEDULE_URL);
 			HttpURLConnection con = (HttpURLConnection) url.openConnection();
@@ -38,7 +41,9 @@ public class HtmlRequest {
 
 			BufferedReader in = new BufferedReader(new InputStreamReader(
 					con.getInputStream(), "UTF-8"));
-			logger.info("Server sent a response, which is transformed in UTF-8.");
+			long endTime = System.currentTimeMillis();
+			logger.info("Server sent a response, which is transformed in UTF-8, for "
+					+ ((endTime - startTime) / 1000) + " seconds");
 
 			String inputLine;
 			StringBuffer response = new StringBuffer();
