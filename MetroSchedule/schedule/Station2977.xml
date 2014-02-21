@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <Station>
+	<Status state="OK"/>
 	<Number>2977</Number>
 	<Name>МЕТРОСТАНЦИЯ ДЖЕЙМС БАУЧЕР</Name>
+	<Coordinates>
+		<Latitude>42.67114</Latitude>
+		<Longitude>23.320627</Longitude>
+	</Coordinates>
 	<Schedule day="Weekday">
 		<Time hour="4"/>
 		<Time hour="5">5:30,5:38,5:46,5:54</Time>
