@@ -63,7 +63,7 @@ public class StationsSQLite extends SQLiteOpenHelper {
 		Log.w(FavouritesSQLite.class.getName(),
 				"Upgrading database from version " + oldVersion + " to "
 						+ newVersion + ", which will destroy all old data.");
-		db.execSQL("DROP TABLE IF EXISTS " + TABLE_STATIONS);
+		context.deleteDatabase("stations.db");
 		createDataBase();
 	}
 
