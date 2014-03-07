@@ -24,12 +24,12 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:layout_weight="1"
-            android:background="@drawable/schedule_tab_border"
+            android:background="@drawable/inner_tab_border"
             android:gravity="center"
             android:padding="9sp"
             android:text="@string/sch_search_tab_bus"
             android:textAppearance="?android:attr/textAppearanceMedium"
-            android:textColor="@color/schedule_tab_grey"
+            android:textColor="@color/inner_tab_grey"
             android:textSize="14sp" />
 
         <TextView
@@ -40,12 +40,12 @@
             android:layout_marginLeft="-1sp"
             android:layout_marginRight="-1sp"
             android:layout_weight="1"
-            android:background="@drawable/schedule_tab_border"
+            android:background="@drawable/inner_tab_border"
             android:gravity="center"
             android:padding="9sp"
             android:text="@string/sch_search_tab_trolley"
             android:textAppearance="?android:attr/textAppearanceMedium"
-            android:textColor="@color/schedule_tab_grey"
+            android:textColor="@color/inner_tab_grey"
             android:textSize="14sp" />
 
         <TextView
@@ -54,12 +54,12 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:layout_weight="1"
-            android:background="@drawable/schedule_tab_border"
+            android:background="@drawable/inner_tab_border"
             android:gravity="center"
             android:padding="9sp"
             android:text="@string/sch_search_tab_tram"
             android:textAppearance="?android:attr/textAppearanceMedium"
-            android:textColor="@color/schedule_tab_grey"
+            android:textColor="@color/inner_tab_grey"
             android:textSize="14sp" />
     </LinearLayout>
 
