@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:descendantFocusability="beforeDescendants"
+    android:focusableInTouchMode="true"
+    android:orientation="vertical" >
+
+    <LinearLayout
+        android:id="@+id/metro_layout"
+        android:layout_width="fill_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="3sp"
+        android:layout_marginLeft="15sp"
+        android:layout_marginRight="15sp"
+        android:layout_marginTop="15sp"
+        android:background="#808080"
+        android:gravity="center"
+        android:orientation="horizontal" >
+
+        <TextView
+            android:id="@+id/metro_direction1_tab"
+            android:layout_width="fill_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_weight="1"
+            android:background="@drawable/inner_tab_border"
+            android:gravity="center"
+            android:padding="9sp"
+            android:text="@string/metro_search_tab_direction1"
+            android:textAppearance="?android:attr/textAppearanceMedium"
+            android:textColor="@color/inner_tab_grey"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/metro_direction2_tab"
+            android:layout_width="fill_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginLeft="-1sp"
+            android:layout_weight="1"
+            android:background="@drawable/inner_tab_border"
+            android:gravity="center"
+            android:padding="9sp"
+            android:text="@string/metro_search_tab_direction2"
+            android:textAppearance="?android:attr/textAppearanceMedium"
+            android:textColor="@color/inner_tab_grey"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <bg.znestorov.sofbus24.activity.SearchEditText
+        android:id="@+id/metro_search"
+        android:layout_width="fill_parent"
+        android:layout_height="wrap_content"
+        android:drawableLeft="@android:drawable/ic_menu_search"
+        android:drawablePadding="5sp"
+        android:drawableRight="@android:drawable/ic_menu_close_clear_cancel"
+        android:hint="@string/metro_search_hint" />
+
+    <ListView
+        android:id="@android:id/list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:divider="@drawable/list_divider"
+        android:dividerHeight="1sp"
+        android:fastScrollEnabled="true"
+        android:focusable="true" >
+    </ListView>
+
+    <RelativeLayout
+        android:id="@android:id/empty"
+        android:layout_width="fill_parent"
+        android:layout_height="fill_parent"
+        android:layout_marginLeft="35sp"
+        android:layout_marginRight="35sp"
+        android:gravity="center" >
+
+        <ImageView
+            android:id="@+id/metro_list_empty_image"
+            android:layout_width="wrap_content"
+            android:layout_height="fill_parent"
+            android:contentDescription="@string/app_img_empty_content_description"
+            android:padding="25sp"
+            android:src="@drawable/ic_empty_metro_list" />
+
+        <TextView
+            android:id="@+id/metro_list_empty_text"
+            android:layout_width="wrap_content"
+            android:layout_height="fill_parent"
+            android:layout_marginLeft="15sp"
+            android:layout_marginRight="15sp"
+            android:layout_toRightOf="@+id/metro_list_empty_image"
+            android:gravity="center"
+            android:textColor="#080808"
+            android:textSize="15sp" />
+    </RelativeLayout>
+
+</LinearLayout>
