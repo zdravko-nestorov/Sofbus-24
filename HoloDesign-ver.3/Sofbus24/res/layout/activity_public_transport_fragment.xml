@@ -40,7 +40,7 @@
             android:layout_height="wrap_content"
             android:contentDescription="@string/app_img_empty_content_description"
             android:paddingBottom="20sp"
-            android:src="@drawable/ic_empty_schedule_list" />
+            android:src="@drawable/ic_empty_public_transport_list" />
 
         <TextView
             android:id="@+id/pt_list_empty_text"
