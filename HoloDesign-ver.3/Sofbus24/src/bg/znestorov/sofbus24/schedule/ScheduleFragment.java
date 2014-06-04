@@ -1,378 +1,161 @@
 package bg.znestorov.sofbus24.schedule;
 
-import java.util.List;
+import java.util.ArrayList;
 
-import android.app.Activity;
-import android.app.ProgressDialog;
 import android.os.Bundle;
-import android.support.v4.app.ListFragment;
-import android.text.Editable;
-import android.text.Html;
-import android.text.InputType;
-import android.text.TextWatcher;
+import android.support.v4.app.Fragment;
+import android.support.v4.app.FragmentManager;
+import android.support.v4.app.FragmentPagerAdapter;
+import android.support.v4.view.ViewPager;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.View.OnClickListener;
-import android.view.View.OnFocusChangeListener;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
-import android.widget.ListView;
 import android.widget.TextView;
-import android.widget.Toast;
-import bg.znestorov.sofbus24.databases.VehiclesDataSource;
-import bg.znestorov.sofbus24.entity.Vehicle;
-import bg.znestorov.sofbus24.entity.VehicleType;
 import bg.znestorov.sofbus24.main.R;
-import bg.znestorov.sofbus24.publictransport.RetrievePublicTransportDirection;
-import bg.znestorov.sofbus24.utils.activity.ActivityUtils;
-import bg.znestorov.sofbus24.utils.activity.DrawableClickListener;
-import bg.znestorov.sofbus24.utils.activity.SearchEditText;
+import bg.znestorov.sofbus24.utils.activity.NonSwipeableViewPager;
 
-public class ScheduleFragment extends ListFragment {
+/**
+ * Schedule Fragment containing information about the public transport vehicles
+ * 
+ * @author Zdravko Nestorov
+ * @version 1.0
+ * 
+ */
+public class ScheduleFragment extends Fragment {
 
-	private Activity context;
+	private ViewPager mNonSwipeableViewPager;
+	private SectionsPagerAdapter mSectionsPagerAdapter;
 
-	private TextView busTextView;
-	private TextView trolleyTextView;
-	private TextView tramTextView;
+	private ArrayList<Fragment> fragmentsList = new ArrayList<Fragment>();
 
-	private ScheduleLoadVehicles slv;
-	private VehiclesDataSource vehiclesDatasource;
-	private List<Vehicle> busses;
-	private List<Vehicle> trolleys;
-	private List<Vehicle> trams;
-
-	private static VehicleType vehicleType = VehicleType.BUS;
-
-	private static String busSearchText = "";
-	private static String trolleySearchText = "";
-	private static String tramSearchText = "";
-
-	public ScheduleFragment() {
-	}
+	private int currentVehicle;
+	private static final String BUNDLE_CURRENT_VEHICLE = "CURRENT VEHICLE";
 
 	@Override
 	public void onActivityCreated(Bundle savedInstanceState) {
 		super.onActivityCreated(savedInstanceState);
+
+		initBundleInfo(savedInstanceState);
+		initLayoutFields();
 	}
 
 	@Override
 	public View onCreateView(LayoutInflater inflater, ViewGroup container,
 			Bundle savedInstanceState) {
-		View myFragmentView = inflater.inflate(
-				R.layout.activity_schedule_fragment, container, false);
 
-		// Set the context (activity) associated with this fragment
-		context = getActivity();
+		// Activate the option menu
+		setHasOptionsMenu(true);
 
-		// Load the Vehicle Datasource
-		vehiclesDatasource = new VehiclesDataSource(context);
-
-		// Fill the list view with the vehicles from DB
-		slv = ScheduleLoadVehicles.getInstance(context);
-		busses = slv.getBusses();
-		trolleys = slv.getTrolleys();
-		trams = slv.getTrams();
-
-		// Find all of TextView tabs in the layout
-		busTextView = (TextView) myFragmentView
-				.findViewById(R.id.schedule_bus_tab);
-		trolleyTextView = (TextView) myFragmentView
-				.findViewById(R.id.schedule_trolley_tab);
-		tramTextView = (TextView) myFragmentView
-				.findViewById(R.id.schedule_tram_tab);
-		SearchEditText searchEditText = (SearchEditText) myFragmentView
-				.findViewById(R.id.schedule_search);
-		TextView emptyList = (TextView) myFragmentView
-				.findViewById(R.id.schedule_list_empty_text);
-
-		// Set the actions over the TextViews and EditText
-		actionsOverVehiclesTextViews(searchEditText);
-		actionsOverSearchEditText(searchEditText, emptyList);
-
-		// Use an ArrayAdapter to show the elements in a ListView
-		ArrayAdapter<Vehicle> adapter = new ScheduleStationAdapter(context,
-				busses);
-		setListAdapter(adapter);
-
-		// Activate the bus tab
-		processOnClickedTab(searchEditText, vehicleType);
-
-		return myFragmentView;
+		return inflater.inflate(R.layout.activity_schedule_fragment, container,
+				false);
 	}
 
 	@Override
-	public void onListItemClick(ListView l, View v, int position, long id) {
-		ScheduleStationAdapter scheduleStationAdapter = (ScheduleStationAdapter) getListAdapter();
-		Vehicle vehicle = (Vehicle) scheduleStationAdapter.getItem(position);
-		String rowCaption = scheduleStationAdapter.getVehicleCaption(context,
-				vehicle);
+	public void onSaveInstanceState(Bundle savedInstanceState) {
+		super.onSaveInstanceState(savedInstanceState);
 
-		// Getting the PublicTransport schedule from the SKGT site
-		ProgressDialog progressDialog = new ProgressDialog(context);
-		progressDialog.setMessage(Html.fromHtml(String.format(
-				getString(R.string.pt_item_loading_schedule), rowCaption)));
-		RetrievePublicTransportDirection retrievePublicTransportDirection = new RetrievePublicTransportDirection(
-				context, progressDialog, vehicle);
-		retrievePublicTransportDirection.execute();
-
-		Toast.makeText(getActivity(), rowCaption, Toast.LENGTH_SHORT).show();
+		savedInstanceState.putInt(BUNDLE_CURRENT_VEHICLE, currentVehicle);
 	}
 
 	/**
-	 * Activate the listeners over the Vehicle TextView fields
+	 * Get the current vehicle code from the Bundle object
 	 * 
-	 * @param searchEditText
-	 *            the text from the searched edit text
+	 * @param savedInstanceState
+	 *            object containing the state of the saved values
 	 */
-	private void actionsOverVehiclesTextViews(
-			final SearchEditText searchEditText) {
+	private void initBundleInfo(Bundle savedInstanceState) {
+		if (savedInstanceState != null) {
+			currentVehicle = savedInstanceState.getInt(BUNDLE_CURRENT_VEHICLE);
+		} else {
+			currentVehicle = 0;
+		}
+	}
+
+	/**
+	 * Initialize the layout fields and assign the appropriate listeners over
+	 * them (vehicles tabs (TextViews) and the ViewPager)
+	 */
+	private void initLayoutFields() {
+		// Create the fragments list
+		createFragmentsList();
+
+		// Create the adapter that will return a fragment for each of the
+		// vehicles
+		mSectionsPagerAdapter = new SectionsPagerAdapter(
+				getChildFragmentManager());
+
+		// Set up the ViewPager with the sections adapter and load all tabs at
+		// once
+		mNonSwipeableViewPager = (NonSwipeableViewPager) getView()
+				.findViewById(R.id.schedule_pager);
+		mNonSwipeableViewPager.setOffscreenPageLimit(2);
+		mNonSwipeableViewPager.setAdapter(mSectionsPagerAdapter);
+
+		// Get the direction tabs and assign them onClickListeners
+		TextView textViewBus = (TextView) getView().findViewById(
+				R.id.schedule_bus_tab);
+		TextView textViewTrolley = (TextView) getView().findViewById(
+				R.id.schedule_trolley_tab);
+		TextView textViewTram = (TextView) getView().findViewById(
+				R.id.schedule_tram_tab);
+		actionsOverDirectionsTextViews(textViewBus, textViewTrolley,
+				textViewTram);
+
+		// Set the active tab
+		setActiveFragment(currentVehicle, textViewBus, textViewTrolley,
+				textViewTram);
+	}
+
+	/**
+	 * Create the FragmentsList, where each element contains a separate type of
+	 * vehicles
+	 */
+	private void createFragmentsList() {
+		fragmentsList.add(ScheduleVehicleFragment.newInstance(0));
+		fragmentsList.add(ScheduleVehicleFragment.newInstance(1));
+		fragmentsList.add(ScheduleVehicleFragment.newInstance(2));
+	}
+
+	/**
+	 * Activate the listeners over the directions' tabs (TextViews)
+	 * 
+	 * @param textViewBus
+	 *            bus tab (TextView)
+	 * @param textViewTrolley
+	 *            trolley tab (TextView)
+	 * @param textViewTrolley
+	 *            tram tab (TextView)
+	 */
+	private void actionsOverDirectionsTextViews(final TextView textViewBus,
+			final TextView textViewTrolley, final TextView textViewTram) {
 		// Assign the bus TextView a click listener
-		busTextView.setOnClickListener(new OnClickListener() {
+		textViewBus.setOnClickListener(new OnClickListener() {
 			@Override
 			public void onClick(View v) {
-				processOnClickedTab(searchEditText, VehicleType.BUS);
+				setActiveFragment(0, textViewBus, textViewTrolley, textViewTram);
 			}
 		});
 
 		// Assign the trolley TextView a click listener
-		trolleyTextView.setOnClickListener(new OnClickListener() {
+		textViewTrolley.setOnClickListener(new OnClickListener() {
 			@Override
 			public void onClick(View v) {
-				processOnClickedTab(searchEditText, VehicleType.TROLLEY);
+				setActiveFragment(1, textViewBus, textViewTrolley, textViewTram);
 			}
 		});
 
 		// Assign the tram TextView a click listener
-		tramTextView.setOnClickListener(new OnClickListener() {
+		textViewTram.setOnClickListener(new OnClickListener() {
 			@Override
 			public void onClick(View v) {
-				processOnClickedTab(searchEditText, VehicleType.TRAM);
+				setActiveFragment(2, textViewBus, textViewTrolley, textViewTram);
 			}
 		});
 	}
 
 	/**
-	 * Modify the Search EditText field and activate the listeners
-	 * 
-	 * @param searchEditText
-	 *            the search EditText
-	 */
-	private void actionsOverSearchEditText(final SearchEditText searchEditText,
-			final TextView emptyList) {
-		searchEditText.setRawInputType(InputType.TYPE_CLASS_NUMBER);
-
-		// Add on focus listener
-		searchEditText.setOnFocusChangeListener(new OnFocusChangeListener() {
-			public void onFocusChange(View v, boolean hasFocus) {
-				if (!hasFocus) {
-					ActivityUtils.hideKeyboard(context, searchEditText);
-				}
-			}
-		});
-
-		// Add on text changes listener
-		searchEditText.addTextChangedListener(new TextWatcher() {
-			@Override
-			public void onTextChanged(CharSequence s, int start, int before,
-					int count) {
-				String searchText = searchEditText.getText().toString();
-				List<Vehicle> searchStationList = loadVehiclesList(vehicleType,
-						searchText);
-				ArrayAdapter<Vehicle> adapter = new ScheduleStationAdapter(
-						context, searchStationList);
-
-				setListAdapter(adapter);
-
-				// Set a message if the list is empty
-				if (adapter.isEmpty()) {
-					emptyList.setText(Html.fromHtml(String.format(
-							getString(R.string.sch_item_empty_list),
-							searchText, getActiveTabName())));
-				}
-			}
-
-			@Override
-			public void afterTextChanged(Editable s) {
-			}
-
-			@Override
-			public void beforeTextChanged(CharSequence s, int start, int count,
-					int after) {
-
-			}
-		});
-
-		// Add a drawable listeners (search and clear icons)
-		searchEditText.setDrawableClickListener(new DrawableClickListener() {
-			@Override
-			public void onClick(DrawablePosition target) {
-				switch (target) {
-				case LEFT:
-					searchEditText.requestFocus();
-					ActivityUtils.showKeyboard(context, searchEditText);
-					break;
-				case RIGHT:
-					searchEditText.setText("");
-					break;
-				default:
-					break;
-				}
-			}
-
-		});
-	}
-
-	/**
-	 * Get the name of the active tab
-	 * 
-	 * @return the name of the active tab section
-	 */
-	private String getActiveTabName() {
-		String activeTabName = "";
-
-		switch (vehicleType) {
-		case BUS:
-			activeTabName = getString(R.string.sch_search_tab_bus);
-			break;
-		case TROLLEY:
-			activeTabName = getString(R.string.sch_search_tab_trolley);
-			break;
-		case TRAM:
-			activeTabName = getString(R.string.sch_search_tab_tram);
-			break;
-		default:
-			activeTabName = getString(R.string.sch_search_tab_bus);
-			break;
-		}
-
-		return activeTabName;
-	}
-
-	/**
-	 * Take needed actions according to the clicked tab
-	 * 
-	 * @param searchEditText
-	 *            the text from the searched edit text
-	 * @param tabType
-	 *            the chosen type
-	 */
-	private void processOnClickedTab(SearchEditText searchEditText,
-			VehicleType tabType) {
-		ArrayAdapter<Vehicle> adapter;
-
-		// Check which is previous clicked tab, so save the value to the
-		// appropriate variable
-		switch (vehicleType) {
-		case BUS:
-			busSearchText = searchEditText.getText().toString();
-			break;
-		case TROLLEY:
-			trolleySearchText = searchEditText.getText().toString();
-			break;
-		case TRAM:
-			tramSearchText = searchEditText.getText().toString();
-			break;
-		default:
-			busSearchText = searchEditText.getText().toString();
-			break;
-		}
-
-		// Check which tab is clicked
-		switch (tabType) {
-		case BUS:
-			vehicleType = VehicleType.BUS;
-
-			setTabActive(busTextView);
-			setTabInactive(trolleyTextView);
-			setTabInactive(tramTextView);
-
-			// Set the Search tab the appropriate search text
-			searchEditText.setText(busSearchText);
-
-			// Check if a search is already done
-			if ("".equals(busSearchText)) {
-				adapter = new ScheduleStationAdapter(context, busses);
-			} else {
-				adapter = new ScheduleStationAdapter(context, loadVehiclesList(
-						vehicleType, busSearchText));
-			}
-
-			setListAdapter(adapter);
-			break;
-		case TROLLEY:
-			vehicleType = VehicleType.TROLLEY;
-
-			setTabInactive(busTextView);
-			setTabActive(trolleyTextView);
-			setTabInactive(tramTextView);
-
-			// Set the Search tab the appropriate search text
-			searchEditText.setText(trolleySearchText);
-
-			// Check if a search is already done
-			if ("".equals(trolleySearchText)) {
-				adapter = new ScheduleStationAdapter(context, trolleys);
-			} else {
-				adapter = new ScheduleStationAdapter(context, loadVehiclesList(
-						vehicleType, trolleySearchText));
-			}
-
-			setListAdapter(adapter);
-			break;
-		default:
-			vehicleType = VehicleType.TRAM;
-			setTabInactive(busTextView);
-			setTabInactive(trolleyTextView);
-			setTabActive(tramTextView);
-
-			// Set the Search tab the appropriate search text
-			searchEditText.setText(tramSearchText);
-
-			// Check if a search is already done
-			if ("".equals(tramSearchText)) {
-				adapter = new ScheduleStationAdapter(context, trams);
-			} else {
-				adapter = new ScheduleStationAdapter(context, loadVehiclesList(
-						vehicleType, tramSearchText));
-			}
-
-			setListAdapter(adapter);
-			break;
-		}
-
-		// Set the marker at the end
-		searchEditText.setSelection(searchEditText.getText().length());
-	}
-
-	/**
-	 * Load all vehicles according to a vehicle type and a search text
-	 * 
-	 * @param vehicleType
-	 *            the type of the searched vehicles
-	 * @param searchText
-	 *            the search text (if null - return all stations of the vehicle
-	 *            type)
-	 * @return all vehicles according to a vehicle type and a search text
-	 */
-	private List<Vehicle> loadVehiclesList(VehicleType vehicleType,
-			String searchText) {
-		List<Vehicle> vehiclesList;
-
-		if (vehiclesDatasource == null) {
-			vehiclesDatasource = new VehiclesDataSource(context);
-		}
-
-		vehiclesDatasource.open();
-		vehiclesList = vehiclesDatasource.getVehiclesViaSearch(vehicleType,
-				searchText);
-		vehiclesDatasource.close();
-
-		return vehiclesList;
-	}
-
-	/**
-	 * Set a schedule tab to be active - change the background and text colors
+	 * Set a vehicle tab to be active - change the background and text colors
 	 * 
 	 * @param textView
 	 *            the TextView which is selected
@@ -384,7 +167,7 @@ public class ScheduleFragment extends ListFragment {
 	}
 
 	/**
-	 * Set a schedule tab to be inactive - change the background and text colors
+	 * Set a vehicle tab to be inactive - change the background and text colors
 	 * 
 	 * @param textView
 	 *            the TextView that has to be deactivated
@@ -392,5 +175,64 @@ public class ScheduleFragment extends ListFragment {
 	private void setTabInactive(TextView textView) {
 		textView.setBackgroundResource(R.drawable.inner_tab_border);
 		textView.setTextColor(getResources().getColor(R.color.inner_tab_grey));
+	}
+
+	/**
+	 * Set a fragment to be visible (on top)
+	 * 
+	 * @param tabNumber
+	 *            the number of the direction
+	 * @param textViewBus
+	 *            bus tab (TextView)
+	 * @param textViewTrolley
+	 *            trolley tab (TextView)
+	 * @param textViewTrolley
+	 *            tram tab (TextView)
+	 */
+	private void setActiveFragment(int tabNumber, TextView textViewBus,
+			TextView textViewTrolley, TextView textViewTram) {
+		switch (tabNumber) {
+		case 0:
+			currentVehicle = 0;
+			setTabActive(textViewBus);
+			setTabInactive(textViewTrolley);
+			setTabInactive(textViewTram);
+			break;
+		case 1:
+			currentVehicle = 1;
+			setTabActive(textViewTrolley);
+			setTabInactive(textViewBus);
+			setTabInactive(textViewTram);
+			break;
+		default:
+			currentVehicle = 2;
+			setTabActive(textViewTram);
+			setTabInactive(textViewBus);
+			setTabInactive(textViewTrolley);
+			break;
+		}
+
+		mNonSwipeableViewPager.setCurrentItem(currentVehicle);
+	}
+
+	/**
+	 * A {@link FragmentPagerAdapter} that returns a fragment corresponding to
+	 * one of the sections/tabs/pages.
+	 */
+	public class SectionsPagerAdapter extends FragmentPagerAdapter {
+
+		public SectionsPagerAdapter(FragmentManager fm) {
+			super(fm);
+		}
+
+		@Override
+		public Fragment getItem(int position) {
+			return fragmentsList.get(position);
+		}
+
+		@Override
+		public int getCount() {
+			return fragmentsList.size();
+		}
 	}
 }

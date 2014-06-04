@@ -1,5 +1,7 @@
 package bg.znestorov.sofbus24.metro;
 
+import java.util.ArrayList;
+
 import android.app.Activity;
 import android.app.ProgressDialog;
 import android.content.DialogInterface;
@@ -14,10 +16,8 @@ import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
-import android.view.View.OnClickListener;
 import android.view.View.OnFocusChangeListener;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
 import bg.znestorov.sofbus24.entity.DirectionsEntity;
@@ -32,7 +32,7 @@ import bg.znestorov.sofbus24.utils.activity.DrawableClickListener;
 import bg.znestorov.sofbus24.utils.activity.SearchEditText;
 
 /**
- * Metro Fragment containing information about the metro stations
+ * Metro Station Fragment containing information about the metro stations
  * 
  * @author Zdravko Nestorov
  * @version 1.0
@@ -41,18 +41,25 @@ import bg.znestorov.sofbus24.utils.activity.SearchEditText;
 public class MetroStationFragment extends ListFragment {
 
 	private Activity context;
-	private MetroLoadStations mls;
-
-	private ArrayAdapter<Station> msAdapterDirection1;
-	private ArrayAdapter<Station> msAdapterDirection2;
 
 	private int currentDirection;
-	private String searchTextDirection1;
-	private String searchTextDirection2;
+	private MetroLoadStations mls;
 
-	private static final String BUNDLE_CURRENT_DRECTION = "CURRENT DIRECTION";
-	private static final String BUNDLE_SEARCH_TEXT_DIRECTION_1 = "SEARCH TEXT DIRECTION 1";
-	private static final String BUNDLE_SEARCH_TEXT_DIRECTION_2 = "SEARCH TEXT DIRECTION 1";
+	private MetroStationAdapter metroStationAdapter;
+	private ArrayList<Station> stationsList = new ArrayList<Station>();
+
+	private String searchText;
+	private static final String BUNDLE_SEARCH_TEXT = "SEARCH TEXT";
+
+	public static MetroStationFragment newInstance(int currentDirection) {
+		MetroStationFragment metroStationFragment = new MetroStationFragment();
+
+		Bundle bundle = new Bundle();
+		bundle.putInt(Constants.BUNDLE_METRO_SCHEDULE, currentDirection);
+		metroStationFragment.setArguments(bundle);
+
+		return metroStationFragment;
+	}
 
 	@Override
 	public void onActivityCreated(Bundle savedInstanceState) {
@@ -62,8 +69,8 @@ public class MetroStationFragment extends ListFragment {
 	@Override
 	public View onCreateView(LayoutInflater inflater, ViewGroup container,
 			Bundle savedInstanceState) {
-		View fragmentView = inflater.inflate(R.layout.activity_metro_fragment,
-				container, false);
+		View fragmentView = inflater.inflate(
+				R.layout.activity_metro_station_fragment, container, false);
 
 		// Set the context (activity) associated with this fragment
 		context = getActivity();
@@ -84,11 +91,7 @@ public class MetroStationFragment extends ListFragment {
 	public void onSaveInstanceState(Bundle savedInstanceState) {
 		super.onSaveInstanceState(savedInstanceState);
 
-		savedInstanceState.putInt(BUNDLE_CURRENT_DRECTION, currentDirection);
-		savedInstanceState.putString(BUNDLE_SEARCH_TEXT_DIRECTION_1,
-				searchTextDirection1);
-		savedInstanceState.putString(BUNDLE_SEARCH_TEXT_DIRECTION_2,
-				searchTextDirection2);
+		savedInstanceState.putString(BUNDLE_SEARCH_TEXT, searchText);
 	}
 
 	@Override
@@ -132,226 +135,54 @@ public class MetroStationFragment extends ListFragment {
 	private void initInformation(Bundle savedInstanceState) {
 		// Get the values from the Bundle
 		if (savedInstanceState != null) {
-			currentDirection = savedInstanceState
-					.getInt(BUNDLE_CURRENT_DRECTION);
-			searchTextDirection1 = savedInstanceState
-					.getString(BUNDLE_SEARCH_TEXT_DIRECTION_1);
-			searchTextDirection2 = savedInstanceState
-					.getString(BUNDLE_SEARCH_TEXT_DIRECTION_2);
+			searchText = savedInstanceState.getString(BUNDLE_SEARCH_TEXT);
 		} else {
-			currentDirection = 0;
-			searchTextDirection1 = "";
-			searchTextDirection2 = "";
+			searchText = "";
 		}
 
-		// Get the information about each direction
+		// Get the current direction from the Bundle
+		currentDirection = getArguments().getInt(
+				Constants.BUNDLE_METRO_SCHEDULE);
+
+		// Get the information about the current direction
 		mls = MetroLoadStations.getInstance(context);
+		stationsList = mls.getDirectionList(currentDirection);
 	}
 
 	/**
 	 * Initialize the layout fields and assign the appropriate listeners over
-	 * them (directions' tabs (TextViews), SerachEditText and EmptyList
+	 * them (directions tabs (TextViews), SerachEditText and EmptyList
 	 * (TextView))
 	 * 
 	 * @param fragmentView
 	 *            the current view of the fragment
 	 */
 	private void initLayoutFields(View fragmentView) {
-		TextView textViewDirection1 = (TextView) fragmentView
-				.findViewById(R.id.metro_direction1_tab);
-		TextView textViewDirection2 = (TextView) fragmentView
-				.findViewById(R.id.metro_direction2_tab);
 		SearchEditText searchEditText = (SearchEditText) fragmentView
-				.findViewById(R.id.metro_search);
+				.findViewById(R.id.metro_station_search);
 		TextView emptyList = (TextView) fragmentView
-				.findViewById(R.id.metro_list_empty_text);
-
-		// Create the list adapters
-		createListAdapters(emptyList);
+				.findViewById(R.id.metro_station_list_empty_text);
 
 		// Use custom ArrayAdapter to show the elements in the ListView
 		setListAdapter(emptyList);
 
-		// Set the actions over the TextViews and SearchEditText
-		actionsOverDirectionsTextViews(textViewDirection1, textViewDirection2,
-				searchEditText, emptyList);
+		// Set the actions over the SearchEditText
 		actionsOverSearchEditText(searchEditText, emptyList);
-
-		// Set the initial state of the fragment
-		processOnClickedTab(textViewDirection1, textViewDirection2,
-				searchEditText, emptyList);
 	}
 
 	/**
-	 * Create both custom array adapters {@link MetroStationAdapter} for each
-	 * direction
-	 * 
-	 * @param emptyList
-	 *            the empty TextView (a text shown when the list fragment is
-	 *            empty)
-	 */
-	private void createListAdapters(TextView emptyList) {
-		if (msAdapterDirection1 == null) {
-			msAdapterDirection1 = new MetroStationAdapter(context, emptyList,
-					mls.getDirectionName(0, false, false),
-					mls.getDirectionList(0));
-		}
-
-		if (msAdapterDirection2 == null) {
-			msAdapterDirection2 = new MetroStationAdapter(context, emptyList,
-					mls.getDirectionName(1, false, false),
-					mls.getDirectionList(1));
-		}
-	}
-
-	/**
-	 * According to the current direction assign the list fragment the
-	 * appropriate adapter
+	 * According to the current direction assign the appropriate adapter to the
+	 * list fragment
 	 * 
 	 * @param emptyList
 	 *            the empty TextView (a text shown when the list fragment is
 	 *            empty)
 	 */
 	private void setListAdapter(TextView emptyList) {
-		switch (currentDirection) {
-		case 0:
-			setListAdapter(msAdapterDirection1);
-			break;
-		default:
-			setListAdapter(msAdapterDirection2);
-			break;
-		}
-	}
-
-	/**
-	 * Activate the listeners over the directions' tabs (TextViews)
-	 * 
-	 * @param textViewDirection1
-	 *            first direction tab (TextView)
-	 * @param textViewDirection2
-	 *            second direction tab (TextView)
-	 * @param searchEditText
-	 *            the search edit box (EditText)
-	 * @param emptyList
-	 *            the empty TextView (a text shown when the list fragment is
-	 *            empty)
-	 */
-	private void actionsOverDirectionsTextViews(
-			final TextView textViewDirection1,
-			final TextView textViewDirection2,
-			final SearchEditText searchEditText, final TextView emptyList) {
-		// Assign the Direction1 TextView a click listener
-		textViewDirection1.setOnClickListener(new OnClickListener() {
-			@Override
-			public void onClick(View v) {
-				processOnClickedTab1(textViewDirection1, textViewDirection2,
-						searchEditText, emptyList);
-			}
-		});
-
-		// Assign the Direction2 TextView a click listener
-		textViewDirection2.setOnClickListener(new OnClickListener() {
-			@Override
-			public void onClick(View v) {
-				processOnClickedTab2(textViewDirection1, textViewDirection2,
-						searchEditText, emptyList);
-			}
-		});
-	}
-
-	/**
-	 * Take the needed actions once a tab is pressed (selected line 1)
-	 * 
-	 * @param textViewDirection1
-	 *            first direction tab (TextView)
-	 * @param textViewDirection2
-	 *            second direction tab (TextView)
-	 * @param searchEditText
-	 *            the search edit box (EditText)
-	 * @param emptyList
-	 *            the empty TextView (a text shown when the list fragment is
-	 *            empty)
-	 */
-	private void processOnClickedTab1(TextView textViewDirection1,
-			TextView textViewDirection2, SearchEditText searchEditText,
-			TextView emptyList) {
-		// Change the view of the tabs (pressed and not pressed)
-		setTabActive(textViewDirection1);
-		setTabInactive(textViewDirection2);
-
-		// Change the indicator of the pressed tab
-		currentDirection = 0;
-
-		// Retain the value of the SearchEditText to a variable, set a new one
-		// and move the cursor to the end
-		searchTextDirection2 = searchEditText.getText().toString();
-		searchEditText.setText(searchTextDirection1);
-		searchEditText.setSelection(searchEditText.getText().length());
-
-		// Use custom ArrayAdapter to show the elements in the ListView
-		setListAdapter(emptyList);
-	}
-
-	/**
-	 * Take the needed actions once a tab is pressed (selected line 2)
-	 * 
-	 * @param textViewDirection1
-	 *            first direction tab (TextView)
-	 * @param textViewDirection2
-	 *            second direction tab (TextView)
-	 * @param searchEditText
-	 *            the search edit box (EditText)
-	 * @param emptyList
-	 *            the empty TextView (a text shown when the list fragment is
-	 *            empty)
-	 */
-	private void processOnClickedTab2(TextView textViewDirection1,
-			TextView textViewDirection2, SearchEditText searchEditText,
-			TextView emptyList) {
-		// Change the view of the tabs (pressed and not pressed)
-		setTabActive(textViewDirection2);
-		setTabInactive(textViewDirection1);
-
-		// Change the indicator of the pressed tab
-		currentDirection = 1;
-
-		// Retain the value of the SearchEditText to a variable, set a new one
-		// and move the cursor to the end
-		searchTextDirection1 = searchEditText.getText().toString();
-		searchEditText.setText(searchTextDirection2);
-		searchEditText.setSelection(searchEditText.getText().length());
-
-		// Use custom ArrayAdapter to show the elements in the ListView
-		setListAdapter(emptyList);
-	}
-
-	/**
-	 * Take the needed actions once a tab is pressed (according to the current
-	 * direction)
-	 * 
-	 * @param textViewDirection1
-	 *            first direction tab (TextView)
-	 * @param textViewDirection2
-	 *            second direction tab (TextView)
-	 * @param searchEditText
-	 *            the search edit box (EditText)
-	 * @param emptyList
-	 *            the empty TextView (a text shown when the list fragment is
-	 *            empty)
-	 */
-	private void processOnClickedTab(TextView textViewDirection1,
-			TextView textViewDirection2, SearchEditText searchEditText,
-			TextView emptyList) {
-		switch (currentDirection) {
-		case 0:
-			processOnClickedTab1(textViewDirection1, textViewDirection2,
-					searchEditText, emptyList);
-			break;
-		default:
-			processOnClickedTab2(textViewDirection1, textViewDirection2,
-					searchEditText, emptyList);
-			break;
-		}
+		metroStationAdapter = new MetroStationAdapter(context, emptyList,
+				mls.getDirectionName(currentDirection, false, false),
+				stationsList);
+		setListAdapter(metroStationAdapter);
 	}
 
 	/**
@@ -366,6 +197,7 @@ public class MetroStationFragment extends ListFragment {
 	private void actionsOverSearchEditText(final SearchEditText searchEditText,
 			final TextView emptyList) {
 		searchEditText.setRawInputType(InputType.TYPE_CLASS_NUMBER);
+		searchEditText.setText(searchText);
 
 		// Add on focus listener
 		searchEditText.setOnFocusChangeListener(new OnFocusChangeListener() {
@@ -381,19 +213,8 @@ public class MetroStationFragment extends ListFragment {
 			@Override
 			public void onTextChanged(CharSequence s, int start, int before,
 					int count) {
-				ArrayAdapter<Station> metroStationAdapter = (MetroStationAdapter) getListAdapter();
-				switch (currentDirection) {
-				case 0:
-					searchTextDirection1 = searchEditText.getText().toString();
-					metroStationAdapter.getFilter()
-							.filter(searchTextDirection1);
-					break;
-				default:
-					searchTextDirection2 = searchEditText.getText().toString();
-					metroStationAdapter.getFilter()
-							.filter(searchTextDirection2);
-					break;
-				}
+				searchText = searchEditText.getText().toString();
+				metroStationAdapter.getFilter().filter(searchText);
 			}
 
 			@Override
@@ -426,29 +247,6 @@ public class MetroStationFragment extends ListFragment {
 			}
 
 		});
-	}
-
-	/**
-	 * Set a metro tab to be active - change the background and text colors
-	 * 
-	 * @param textView
-	 *            the TextView which is selected
-	 */
-	private void setTabActive(TextView textView) {
-		textView.setBackgroundColor(getResources().getColor(
-				R.color.inner_tab_grey));
-		textView.setTextColor(getResources().getColor(R.color.white));
-	}
-
-	/**
-	 * Set a metro tab to be inactive - change the background and text colors
-	 * 
-	 * @param textView
-	 *            the TextView that has to be deactivated
-	 */
-	private void setTabInactive(TextView textView) {
-		textView.setBackgroundResource(R.drawable.inner_tab_border);
-		textView.setTextColor(getResources().getColor(R.color.inner_tab_grey));
 	}
 
 	/**
