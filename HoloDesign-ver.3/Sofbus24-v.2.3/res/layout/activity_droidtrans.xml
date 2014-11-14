@@ -5,53 +5,78 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent" >
 
-    <LinearLayout
+    <RelativeLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="20dp" >
+        android:layout_height="match_parent" >
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:orientation="horizontal" >
+            android:layout_height="match_parent"
+            android:layout_marginBottom="80dp"
+            android:layout_marginLeft="20dp"
+            android:layout_marginRight="20dp"
+            android:layout_marginTop="20dp"
+            android:orientation="vertical" >
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1.3"
+                android:orientation="horizontal" >
+
+                <kankan.wheel.widget.WheelView
+                    android:id="@+id/droidtrans_vehicle_types"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="center_vertical"
+                    android:layout_weight="2.5" />
+
+                <kankan.wheel.widget.WheelView
+                    android:id="@+id/droidtrans_vehicle_numbers"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="center_vertical"
+                    android:layout_marginLeft="10dp"
+                    android:layout_weight="1" />
+            </LinearLayout>
 
             <kankan.wheel.widget.WheelView
-                android:id="@+id/droidtrans_vehicle_types"
-                android:layout_width="0dp"
-                android:layout_height="110dp"
+                android:id="@+id/droidtrans_directions"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
                 android:layout_gravity="center_vertical"
-                android:layout_weight="2" />
-
-            <kankan.wheel.widget.WheelView
-                android:id="@+id/droidtrans_vehicle_numbers"
-                android:layout_width="0dp"
-                android:layout_height="110dp"
-                android:layout_gravity="center_vertical"
-                android:layout_marginLeft="20dp"
+                android:layout_marginBottom="17dp"
+                android:layout_marginTop="17dp"
                 android:layout_weight="1" />
+
+            <kankan.wheel.widget.WheelView
+                android:id="@+id/droidtrans_stations"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_gravity="center_vertical"
+                android:layout_weight="1.4" />
         </LinearLayout>
 
-        <kankan.wheel.widget.WheelView
-            android:id="@+id/droidtrans_directions"
-            android:layout_width="match_parent"
-            android:layout_height="90dp"
-            android:layout_gravity="center_vertical"
-            android:layout_marginBottom="20dp"
-            android:layout_marginTop="20dp" />
-
-        <kankan.wheel.widget.WheelView
-            android:id="@+id/droidtrans_stations"
-            android:layout_width="match_parent"
-            android:layout_height="90dp"
-            android:layout_gravity="center_vertical" />
-
-        <Button
+        <RelativeLayout
+            android:id="@+id/droidtrans_schedule_view"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="50dp" />
-    </LinearLayout>
+            android:layout_alignParentBottom="true"
+            android:paddingBottom="10dp"
+            android:paddingLeft="20dp"
+            android:paddingRight="20dp"
+            android:paddingTop="10dp" >
+
+            <Button
+                android:id="@+id/droidtrans_schedule"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_alignParentBottom="true"
+                android:text="@string/droid_trans_schedule"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+        </RelativeLayout>
+    </RelativeLayout>
 
     <ListView
         android:id="@+id/navigation_drawer_listview"
