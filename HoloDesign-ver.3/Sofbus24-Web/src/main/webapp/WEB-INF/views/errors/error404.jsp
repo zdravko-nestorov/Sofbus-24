@@ -4,7 +4,9 @@
 <html>
 
 	<head>
-		<title>Homer</title>
+		<title>
+			<spring:message code="gcm-send-message.title" />
+		</title>
 		<style type="text/css">
 			<%@ include file="/resources/css/error404.css" %>
 		</style>
