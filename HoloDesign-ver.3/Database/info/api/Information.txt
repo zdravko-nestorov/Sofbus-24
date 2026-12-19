@@ -1,6 +1,6 @@
-Fri, 20 Nov 2026 15:38:38 +0200
+Sat, 19 Dec 2026 12:53:32 +0200
 
 Database Information:
- * Stations: 2171 (BUS) + 0 (NIGHT BUS) + 320 (TROLLEYBUS) + 300 (TRAM) + 50 (METRO) = 2841
- * Vehicles: 104 (BUS) + 4 (NIGHT BUS) + 10 (TROLLEYBUS) + 18 (TRAM) + 4 (METRO) = 140
- * Stations/Vehicles - 13349
+ * Stations: 2149 (BUS) + 0 (NIGHT BUS) + 300 (TROLLEYBUS) + 309 (TRAM) + 50 (METRO) = 2808
+ * Vehicles: 103 (BUS) + 4 (NIGHT BUS) + 10 (TROLLEYBUS) + 19 (TRAM) + 4 (METRO) = 140
+ * Stations/Vehicles - 13408
