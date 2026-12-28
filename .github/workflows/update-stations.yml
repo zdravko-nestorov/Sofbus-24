@@ -1,0 +1,143 @@
+# Updates the stops and lines of the app: makes a new database, compares it with the published one, and publishes it when all checks pass.
+#
+# A push to master is live for every phone at once, so the checks decide and not the person who starts it. The scripts are in .github/scripts/stations/, each one says at its top what it does. calendar_rules.py has the days, gate.py the limits, plan.py the decisions, publish.py the two commits.
+#
+# A run that refuses is red, and the published database stays as it was. What happened is on the page of the run, and in the open issue "Stops updates (automatic)".
+
+name: Update stations
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'test: make and check a new database, publish nothing. publish: the same, and publish it. restore: publish an earlier version again'
+        type: choice
+        options:
+          - test
+          - publish
+          - restore
+        default: test
+      version:
+        description: 'Only for restore: the number of the version that comes back'
+        type: string
+        default: ''
+
+  # ---------- SCHEDULE, NOT ACTIVE ----------
+  # Take away the "# " of the next two lines to turn it on. Every working day at 06:17 UTC, that is 08:17 or 09:17 in Sofia. A run ends in seconds when nothing is due, or when the calendar does not allow the day.
+  # schedule:
+  #   - cron: '17 6 * * 1-5'
+  # ---------- END OF SCHEDULE ----------
+
+# Each job gets only the rights it needs.
+permissions: {}
+
+# One run at a time. A run that publishes is never stopped in the middle.
+concurrency:
+  group: update-stations
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # What the person chose. It reaches the scripts only as a variable, never as a part of a command.
+  EVENT: ${{ github.event_name }}
+  ACTION: ${{ inputs.action }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      # fetch-depth 0: the released version is found in the history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - name: What may this run do
+        id: plan
+        run: python3 .github/scripts/stations/plan.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Runs the generator with the answers of the transport site, so it has no right to change anything.
+  generate:
+    needs: plan
+    if: needs.plan.outputs.mode == 'test' || needs.plan.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Make and check a new database
+        run: python3 .github/scripts/stations/generate.py "$RUNNER_TEMP/new"
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+      - name: Keep the new database, the logs and the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: new-stations
+          path: ${{ runner.temp }}/new
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+
+  publish:
+    needs: [plan, generate]
+    if: needs.plan.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: new-stations
+          path: ${{ runner.temp }}/new
+      - name: Publish the new database
+        if: needs.plan.outputs.mode == 'publish'
+        run: python3 .github/scripts/stations/publish.py publish "$RUNNER_TEMP/new"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  restore:
+    needs: plan
+    if: needs.plan.outputs.mode == 'restore'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: Publish the earlier version again
+        if: needs.plan.outputs.mode == 'restore'
+        run: python3 .github/scripts/stations/publish.py restore
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
