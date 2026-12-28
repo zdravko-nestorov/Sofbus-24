@@ -16,7 +16,8 @@ import releases
 
 HERE = pathlib.Path(__file__).resolve().parent
 OLD, NEW = 161, 162
-COMMITS = {160: 'c7e4f739', 161: '3f748faf', 162: '88460faa'}
+# The git ids of the database files, not of the commits: they come from the content, so a rewrite of the history does not change them.
+DATABASES = {160: '2f90e20d66bd55de3060eacaae2eccdea3c38d2a', 161: '7fb268058e659a4dad74b74301fe1b2f0e862398', 162: '68e4b9dc279f42be3c0a9a1ff60ef8d81c01c7f2'}
 # A database from the Christmas holidays. It is a local file and not in the repository.
 HOLIDAYS = HERE.parent / 'testdata' / 'holidays-2026-12-28.db'
 HOLIDAY_LINES = ['BUS 294', 'BUS 58', 'BUS 68', 'BUS 75', 'BUS 802', 'BUS 803', 'BUS 804', 'BUS 806', 'BUS У1', 'BUS У2', 'TRAM 21', 'TRAM 92']
@@ -33,15 +34,24 @@ def real_repo():
     folder = os.environ.get('STATIONS_REPO')
     if not folder:
         folder = subprocess.run(['git', '-C', str(HERE), 'rev-parse', '--show-toplevel'], capture_output=True, text=True).stdout.strip()
-    if subprocess.run(['git', '-C', folder, 'cat-file', '-e', COMMITS[OLD]], capture_output=True).returncode:
+    if subprocess.run(['git', '-C', folder, 'cat-file', '-e', DATABASES[OLD]], capture_output=True).returncode:
         raise SystemExit('The tests need the full history of the repository with the stops. Use a full clone, or set STATIONS_REPO to one.')
     return folder
 
 
 @functools.cache
+def commit_of(number):
+    """The commit that published this version of the database."""
+    found = subprocess.run(['git', '-C', real_repo(), 'log', '--format=%H', '--find-object=' + DATABASES[number], '--diff-filter=AM', '--', releases.DATABASE],
+                           capture_output=True, text=True, check=True).stdout.split()
+    return next(commit for commit in reversed(found) if subprocess.run(['git', '-C', real_repo(), 'rev-parse', '%s:%s' % (commit, releases.DATABASE)],
+                                                                       capture_output=True, text=True).stdout.strip() == DATABASES[number])
+
+
+@functools.cache
 def published(number, path=releases.DATABASE):
     """A file as it was in a published version."""
-    return releases.file_at(real_repo(), COMMITS[number], path)
+    return releases.file_at(real_repo(), commit_of(number), path)
 
 
 def database(content, *statements):

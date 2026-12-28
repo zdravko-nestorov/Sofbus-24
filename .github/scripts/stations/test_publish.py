@@ -13,7 +13,7 @@ import issue
 import plan
 import publish
 import releases
-from kit_for_tests import COMMITS, NEW, NO_LOOSE_LINKS, TEMP, FakeGitHub, Server, changed, database, day, published, real_repo, run, without_lines
+from kit_for_tests import NEW, NO_LOOSE_LINKS, TEMP, FakeGitHub, Server, changed, commit_of, database, day, published, real_repo, run, without_lines
 from releases import CONFIG, DATABASE, DATABASE_COPY, INFORMATION, METRO, Problem
 
 FRIDAY, MONDAY, TUESDAY = '2027-01-08', '2027-01-11', '2027-01-12'
@@ -374,7 +374,7 @@ class History(unittest.TestCase):
 
     def test_the_real_one(self):
         for number in (160, 161, 162):
-            self.assertTrue(releases.find(real_repo(), number).startswith(COMMITS[number]))
+            self.assertEqual(commit_of(number), releases.find(real_repo(), number))
         self.assertIsNone(releases.find(real_repo(), 134))      # this number was skipped
         self.assertGreaterEqual(releases.released(real_repo()).number, 162)
 
