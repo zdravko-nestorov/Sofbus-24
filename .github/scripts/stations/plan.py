@@ -150,7 +150,8 @@ def main():
     if found:
         facts.append(('Published version', '%d, %s' % (found['state'].release.number, calendar_rules.show(found['state'].release.day))))
     summary.output('mode', plan.mode)
-    summary.write('Plan: ' + plan.reason, facts, steps)
+    # In a test the page starts with the answer of generate.py, so the plan is only in the log.
+    summary.write('Plan: ' + plan.reason, facts, steps, page=plan.mode != TEST)
     return int(plan.failed)
 
 

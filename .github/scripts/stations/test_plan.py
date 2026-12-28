@@ -134,7 +134,7 @@ class TheScript(unittest.TestCase):
                 mock.patch('calendar_rules.today', lambda: day(today)), mock.patch('builtins.print'), \
                 mock.patch('plan.read_state', lambda repo, events: state()):
             code = plan.main()
-        return code, output.read_text(), page.read_text()
+        return code, output.read_text(), page.read_text() if page.exists() else ''
 
     def test_output_and_page(self):
         code, output, page = self.run_it(FakeGitHub(), EVENT='schedule')
@@ -144,6 +144,8 @@ class TheScript(unittest.TestCase):
         code, output, page = self.run_it(None, today='2026-12-29', EVENT='schedule')
         self.assertEqual((0, 'mode=none\n'), (code, output))
         self.assertIn('not allowed, holidays', page)
+        code, output, page = self.run_it(None, EVENT='workflow_dispatch', ACTION='test')
+        self.assertEqual((0, 'mode=test\n', ''), (code, output, page), 'the page of a test starts with its answer')
 
     def test_an_empty_choice(self):
         self.assertEqual((1, 'mode=none\n'), self.run_it(None, EVENT='workflow_dispatch')[:2])

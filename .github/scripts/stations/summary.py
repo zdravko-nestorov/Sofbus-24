@@ -29,18 +29,19 @@ def table(head, rows):
     return '\n'.join('| %s |' % ' | '.join(line) for line in lines)
 
 
-def write(title, facts, steps, details=''):
+def write(title, facts, steps, details='', page=True):
     """Print the facts, and add them to the page of the run. details is long text, shown as it is."""
-    page = ['## ' + title]
+    parts = ['## ' + title]
     if facts:
-        page.append(table(('Fact', 'Value'), facts))
+        parts.append(table(('Fact', 'Value'), facts))
     if steps.rows:
-        page.append(table(('Step', 'Result', 'Time'), steps.rows))
+        parts.append(table(('Step', 'Result', 'Time'), steps.rows))
     if details:
-        page.append('```\n%s\n```' % details.replace('`', ' '))
-    text = '\n\n'.join(page) + '\n\n'
+        parts.append('```\n%s\n```' % details.replace('`', ' '))
+    text = '\n\n'.join(parts) + '\n\n'
     print(text, flush=True)
-    append('GITHUB_STEP_SUMMARY', text)
+    if page:
+        append('GITHUB_STEP_SUMMARY', text)
 
 
 def output(name, value):

@@ -2,7 +2,7 @@
 #
 # A push to master is live for every phone at once, so the checks decide and not the person who starts it. The scripts are in .github/scripts/stations/, each one says at its top what it does. calendar_rules.py has the days, gate.py the limits, plan.py the decisions, publish.py the two commits.
 #
-# A run that refuses is red, and the published database stays as it was. What happened is on the page of the run, and in the open issue "Stops updates (automatic)".
+# Red always means: look at this. Something is broken, or a run that may publish was refused. Then the published database stays as it was. Green: published, nothing to do today, or a test that got a clear answer, also when the answer is "refused". What happened is on the page of the run, and in the open issue "Stops updates (automatic)".
 
 name: Update stations
 

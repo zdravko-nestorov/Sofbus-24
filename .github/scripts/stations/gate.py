@@ -63,6 +63,7 @@ class Result:
     counts: list = dataclasses.field(default_factory=list)    # (name, old number, new number)
     changes: dict = dataclasses.field(default_factory=dict)   # name -> labels
     missing_lines: list = dataclasses.field(default_factory=list)
+    broken: bool = False    # no database to judge: the site, the generator or a file does not work
 
 
 def load(path):
@@ -236,7 +237,7 @@ def compare(old_path, new_path, limits=True):
         try:
             raw[name] = load(path)
         except Broken as error:
-            return Result(REFUSED, ['the %s database is broken: %s' % (name, error)])
+            return Result(REFUSED, ['the %s database is broken: %s' % (name, error)], broken=True)
     if raw['current']['schema'] != raw['new']['schema']:
         return Result(REFUSED, ['the tables or columns are not the same as in the current database'])
 
@@ -253,6 +254,7 @@ def compare(old_path, new_path, limits=True):
         hard += jumps(m)
         lines = too_many_lines_missing(m)
     result.reasons = hard + lines
+    result.broken = not new['stops'] and not new['lines']
     if hard:
         result.verdict = REFUSED
     elif lines:
