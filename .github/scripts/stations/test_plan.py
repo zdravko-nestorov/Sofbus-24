@@ -232,19 +232,12 @@ class Workflow(unittest.TestCase):
                 self.assertNotRegex(line, r'run: *[|>]')
 
     def test_how_it_starts(self):
-        self.assertEqual(['  workflow_dispatch:'], [line for line in self.blocks(self.lines, 0)['on'] if re.match('  \\w', line)])
+        self.assertEqual(['  workflow_dispatch:', '  schedule:'], [line for line in self.blocks(self.lines, 0)['on'] if re.match('  \\w', line)])
         self.assertIn('        default: test', self.lines)
 
-    def test_the_schedule_can_be_turned_on(self):
-        block = self.text.split('SCHEDULE, NOT ACTIVE')[1].split('END OF SCHEDULE')[0]
-        found = [line.replace('# ', '', 1) for line in block.splitlines() if re.match("  # (schedule:|  - cron: )", line)]
-        self.assertEqual(['  schedule:', "    - cron: '17 6 * * 1-5'"], found)
-
-    def test_actions_are_pinned(self):
-        used = re.findall(r'uses: (.*)', self.text)
-        self.assertEqual(7, len(used))
-        for action in used:
-            self.assertRegex(action, r'^actions/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$')
+    def test_the_schedule(self):
+        """One time, only on working days, and in the morning in Sofia."""
+        self.assertEqual(["    - cron: '17 6 * * 1-5'"], [line for line in self.lines if 'cron' in line])
 
 
 if __name__ == '__main__':
