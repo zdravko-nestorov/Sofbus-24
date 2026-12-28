@@ -16,7 +16,7 @@ import releases
 
 HERE = pathlib.Path(__file__).resolve().parent
 OLD, NEW = 161, 162
-COMMITS = {160: 'a5d4efa6', 161: 'ddcd7ec8', 162: 'ebe64086'}
+COMMITS = {160: 'c7e4f739', 161: '3f748faf', 162: '88460faa'}
 # A database from the Christmas holidays. It is a local file and not in the repository.
 HOLIDAYS = HERE.parent / 'testdata' / 'holidays-2026-12-28.db'
 HOLIDAY_LINES = ['BUS 294', 'BUS 58', 'BUS 68', 'BUS 75', 'BUS 802', 'BUS 803', 'BUS 804', 'BUS 806', 'BUS У1', 'BUS У2', 'TRAM 21', 'TRAM 92']
