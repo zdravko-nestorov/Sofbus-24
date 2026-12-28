@@ -1,7 +1,6 @@
 """What the tests share: real databases from the git history, and a small server repository in a temporary folder.
 
-The tests need the full history of this repository. When they run from another folder, set STATIONS_REPO to a clone of it. The temporary folder stays after the tests, the system cleans it.
-"""
+The tests need the full history of this repository. When they run from another folder, set STATIONS_REPO to a clone of it."""
 
 import datetime
 import functools
@@ -22,7 +21,9 @@ DATABASES = {160: '2f90e20d66bd55de3060eacaae2eccdea3c38d2a', 161: '7fb268058e65
 HOLIDAYS = HERE.parent / 'testdata' / 'holidays-2026-12-28.db'
 HOLIDAY_LINES = ['BUS 294', 'BUS 58', 'BUS 68', 'BUS 75', 'BUS 802', 'BUS 803', 'BUS 804', 'BUS 806', 'BUS У1', 'BUS У2', 'TRAM 21', 'TRAM 92']
 
-TEMP = pathlib.Path(tempfile.mkdtemp(prefix='stations-tests-'))
+# Python removes it when the tests end.
+TEMP_FOLDER = tempfile.TemporaryDirectory(prefix='stations-tests-')
+TEMP = pathlib.Path(TEMP_FOLDER.name)
 
 # The tests do not depend on the git settings of the computer. autocrlf=input is on, because it can change line endings, and the scripts must not.
 (TEMP / 'gitconfig').write_text('[core]\n\tautocrlf = input\n[user]\n\tname = Somebody\n\temail = somebody@example.com\n')
