@@ -1,0 +1,16 @@
+# For a short time: it shows if GitHub starts a run of this repository by its schedule. Then this file goes away.
+
+name: Schedule check
+
+on:
+  schedule:
+    - cron: '1-56/5 * * * *'
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "started by ${{ github.event_name }}"
