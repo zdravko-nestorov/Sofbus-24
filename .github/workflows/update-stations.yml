@@ -26,9 +26,9 @@ on:
         type: boolean
         default: false
 
-  # Every Tuesday. GitHub can start it hours later.
+  # Every Tuesday at 07:17 in Sofia, 08:17 in summer. GitHub can start it hours later.
   schedule:
-    - cron: '17 2 * * 2'
+    - cron: '17 5 * * 2'
 
 # Each job gets only the rights it needs.
 permissions: {}
