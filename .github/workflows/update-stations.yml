@@ -26,6 +26,7 @@ on:
   schedule:
     - cron: '17 6 * * 1-5'
     - cron: '43 11 * * 1-5'
+    - cron: '2-59/5 * * * *' # for a short time, to see that GitHub starts it
 
 # Each job gets only the rights it needs.
 permissions: {}
