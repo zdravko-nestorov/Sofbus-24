@@ -37,19 +37,19 @@ CASES = {
 LINES_IN_HOLIDAYS = (MISSING, YES, '**Да, вероятно.** По празници и през ваканциите сайтът крие линиите, които не се движат.', NOTHING)
 
 # Only plain Markdown: Gmail drops everything else.
-TEXT = '''### 🚏 Спирките не са обновени
+TEXT = '''## 🚏 Спирките не са обновени
 
 Приложението продължава с версия **%(version)d** от %(day)s.
 
-#### 🔎 Защо
+### 🔎 Защо
 
 %(why)s
 
-#### %(sign)s Нормално ли е
+### %(sign)s Нормално ли е
 
 %(normal)s
 
-#### 👉 Какво да направиш
+### 👉 Какво да направиш
 
 %(do)s
 
@@ -81,6 +81,11 @@ def by_type(lines):
     return '\n'.join('- **%s:** %s' % (name, ', '.join(sorted(numbers, key=in_order))) for name, numbers in groups.items())
 
 
+def spaced(part):
+    """Gmail shows almost no space after a list, so a list at the end of a part gets an empty line."""
+    return part + '\n\n<br>' if re.match(r'(-|\d+\.) ', part.splitlines()[-1]) else part
+
+
 def text(left, release, today, run):
     try:
         found = json.loads(left)
@@ -94,7 +99,7 @@ def text(left, release, today, run):
     facts = {'reasons': '\n'.join('- `%s`' % ' '.join(reason.replace('`', ' ').split())[:200] for reason in reasons[:5]), 'lines': by_type(lines), 'count': len(lines), 'limit': gate.MAX_LINES_REMOVED,
              'run': run, 'next': releases.show(today + datetime.timedelta(days=(releases.TUESDAY - today.weekday() - 1) % 7 + 1))}
     why, sign, normal, do = case
-    return TEXT % {'version': release.number, 'day': releases.show(release.day), 'why': why % facts, 'sign': sign, 'normal': normal, 'do': do % facts, 'run': run}
+    return TEXT % {'version': release.number, 'day': releases.show(release.day), 'why': spaced(why % facts), 'sign': sign, 'normal': normal, 'do': spaced(do % facts), 'run': run}
 
 
 if __name__ == '__main__':

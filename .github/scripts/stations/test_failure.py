@@ -11,7 +11,7 @@ import releases
 from kit_for_tests import day
 
 RUN = 'https://github.com/zdravko-nestorov/Sofbus-24/actions/runs/1'
-TITLES = ['### 🚏 Спирките не са обновени', '#### 🔎 Защо', '#### %s Нормално ли е', '#### 👉 Какво да направиш']
+TITLES = ['## 🚏 Спирките не са обновени', '### 🔎 Защо', '### %s Нормално ли е', '### 👉 Какво да направиш']
 BY_HAND = '1. Отвори [страницата на обновяването](https://github.com/zdravko-nestorov/Sofbus-24/actions/workflows/update-stations.yml)\n2. Натисни **Run workflow**\n3. Избери `publish`\n'
 
 
@@ -27,7 +27,13 @@ class Text(unittest.TestCase):
         do, end = do.split('\n\n---\n\n')      # without the empty line Markdown makes a title of the line before
         self.assertEqual('[Виж пускането](%s) · @zdravko-nestorov' % RUN, end)
         self.assertNotIn('%(', text)
-        return why.strip(), normal.strip(), do
+        return self.without_space(why.removesuffix('\n\n')), self.without_space(normal.removesuffix('\n\n')), self.without_space(do)
+
+    def without_space(self, part):
+        """A part that ends with a list has an empty line for Gmail after it, and no other part has one."""
+        inside, space, after = part.partition('\n\n<br>')
+        self.assertEqual(('', bool(re.match(r'- |\d\. ', inside.splitlines()[-1]))), (after, bool(space)))
+        return inside
 
     def told(self, *args):
         """What a script leaves, as the last job gets it."""
