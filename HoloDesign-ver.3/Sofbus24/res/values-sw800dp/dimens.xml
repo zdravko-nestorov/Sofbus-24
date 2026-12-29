@@ -1,6 +1,0 @@
-<resources>
-
-    <!-- Metro Schedule -->
-    <dimen name="metro_schedule_legend_size">11sp</dimen>
-
-</resources>

@@ -4,11 +4,34 @@
 
 **На български:** Оттук приложението [Софбус 24](https://play.google.com/store/apps/details?id=bg.znestorov.sofbus24.main) взима новите спирки и линии на градския транспорт в София. Липсва спирка или линия? Пишете на sofbus24@gmail.com с номера ѝ.
 
-This repository holds the stops and lines of public transport in Sofia for the free Android app [Sofbus 24](https://play.google.com/store/apps/details?id=bg.znestorov.sofbus24.main), and the program that collects them. The code of the app is in [Sofbus-24-GitHub](https://github.com/zdravko-nestorov/Sofbus-24-GitHub).
+This repository holds the stops and lines of public transport in Sofia for the free Android app [Sofbus 24](https://play.google.com/store/apps/details?id=bg.znestorov.sofbus24.main), and the program that collects them. The code of the app is in [Sofbus-24-GitHub](https://github.com/zdravko-nestorov/Sofbus-24-GitHub), and its versions 1 and 2 are in [Sofbus-24-Legacy](https://github.com/zdravko-nestorov/Sofbus-24-Legacy).
 
-## These paths must not move
+## Which repository holds what
 
-Every installed app downloads its files straight from the `master` branch of this repository. A change there reaches people without a new version of the app. All paths start with `HoloDesign-ver.3/`:
+| Repository | Versions of the app | What it holds |
+|---|---|---|
+| **Sofbus-24** (this one) | all | The stops and lines, and the program that collects them |
+| [Sofbus-24-Legacy](https://github.com/zdravko-nestorov/Sofbus-24-Legacy) | 1.0 to 2.5.3 | The first versions, only as history |
+| [Sofbus-24-GitHub](https://github.com/zdravko-nestorov/Sofbus-24-GitHub) | 2.6 to 4.x | The current app |
+
+## Never rename anything here
+
+> [!CAUTION]
+> **The names look old, and they must stay.** The address below is written inside every installed app, on about 33,000 phones. If one part of it changes, those phones stop getting new stops and lines. A new version of the app does not repair it, because many people never update.
+
+```
+https://raw.githubusercontent.com/zdravko-nestorov/Sofbus-24/master/HoloDesign-ver.3/...
+```
+
+| Do not | Because |
+|---|---|
+| Rename, move, delete or hide (make private) this repository, or change the name of the account | The address starts with them |
+| Create another repository with the name `Sofbus-24` | The phones would read from it |
+| Archive this repository | The weekly update could not push any more |
+| Rename the branch `master`, for example to `main` | It is part of the address |
+| Rename or move `HoloDesign-ver.3/` or the files in the next table | They are the end of the address |
+
+A push to `master` is live at once: it reaches people without a new version of the app. These are the files, all under `HoloDesign-ver.3/`:
 
 | Path | What it is |
 |---|---|
@@ -53,9 +76,8 @@ The second command asks the live website of the operator, so please do not run i
 | `.github/scripts/stations/` | The scripts of the update and their tests. Each one says at its top what it does |
 | `HoloDesign-ver.3/ConfigData/`, `MetroSchedule/` | The files that the apps download |
 | `HoloDesign-ver.3/Database/` | The generator, in Java |
-| `HoloDesign-ver.3/`, the other folders | The code of app versions 2.x and its libraries. Kept as history, not developed |
-| `GooglePlay-ver.2/` | The code of app versions 1.x, up to 1.18. Kept as history |
-| `TU-Sofia-ver.1/` | The first version, 1.0. Kept as history |
+
+The code of app versions 1 and 2 was here until December 2026. It is in [Sofbus-24-Legacy](https://github.com/zdravko-nestorov/Sofbus-24-Legacy) now.
 
 ## Data and credit
 
