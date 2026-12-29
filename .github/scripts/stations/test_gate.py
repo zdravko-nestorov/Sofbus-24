@@ -56,11 +56,11 @@ class GoodData(Gate):
         self.assertEqual((gate.GOOD, [], ['BUS 40']), (result.verdict, result.reasons, result.missing_lines))
 
     def test_nothing_changed(self):
-        old, same = (database(published(OLD), NO_STOP_TWICE) for _ in range(2))
-        self.assertEqual(gate.NO_CHANGE, gate.compare(old, same).verdict)
+        same = database(published(OLD))
+        self.assertEqual(gate.NO_CHANGE, gate.compare(self.old, same).verdict)
         other_ids(same)
-        self.assertNotEqual(old.read_bytes(), same.read_bytes())
-        self.assertEqual(gate.NO_CHANGE, gate.compare(old, same).verdict)
+        self.assertNotEqual(self.old.read_bytes(), same.read_bytes())
+        self.assertEqual(gate.NO_CHANGE, gate.compare(self.old, same).verdict)
 
     def test_the_command(self):
         def command(old, new):
@@ -84,8 +84,13 @@ class SameStopTwice(Gate):
     def test_it_can_still_be_restored(self):
         self.assertEqual([], gate.compare(self.old, database(published(NEW)), limits=False).reasons)
 
+    def test_the_same_database_again_is_no_change(self):
+        """The checks of the app compare the database inside the app with itself."""
+        path = database(published(NEW))
+        self.assertEqual((gate.NO_CHANGE, []), (gate.compare(path, path).verdict, gate.compare(path, path).reasons))
+
     def test_the_same_stop_later_in_the_route_is_fine(self):
-        self.assertEqual([], gate.repeated({'routes': {(('1', 'BUS'), 1): ['a', 'b', 'a'], (('1', 'BUS'), 2): ['a']}}))
+        self.assertEqual([], gate.repeated({'routes': {}}, {'routes': {(('1', 'BUS'), 1): ['a', 'b', 'a'], (('1', 'BUS'), 2): ['a']}}))
 
 
 class MissingLines(Gate):

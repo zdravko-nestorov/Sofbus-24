@@ -207,8 +207,10 @@ def damage(new):
     return reasons
 
 
-def repeated(new):
-    """The site joins two parts of a route and gives the stop between them twice. The generator drops the second one."""
+def repeated(old, new):
+    """The site joins two parts of a route and gives the stop between them twice. The generator drops the second one. Versions 161 and 162 have it, so the same routes again are no fault: nothing new would go out."""
+    if old['routes'] == new['routes']:
+        return []
     lines = {line for (line, _), stops in new['routes'].items() if any(first == second for first, second in zip(stops, stops[1:]))}
     return ['lines with the same stop twice in a row: %s' % listing(labels(lines))] if lines else []
 
@@ -257,7 +259,7 @@ def compare(old_path, new_path, limits=True):
     hard = damage(new)
     lines = []
     if limits and new['stops'] and new['lines']:
-        hard += repeated(new) + jumps(m)
+        hard += repeated(old, new) + jumps(m)
         lines = too_many_lines_missing(m)
     result.reasons = hard + lines
     result.broken = not new['stops'] and not new['lines']
