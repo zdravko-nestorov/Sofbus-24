@@ -100,8 +100,11 @@ public class RetrieveVehiclesMain {
 
           // Add the station to the vehicle route map
           Station station = getStation(stationMap, stationCode);
-          if (station != null) {
-            vehicleRoutesMap.get(vehicleRoute).add(station);
+          // The site joins two parts of a route and gives the stop between them twice
+          List<Station> routeStations = vehicleRoutesMap.get(vehicleRoute);
+          boolean isRepeated = !routeStations.isEmpty() && routeStations.get(routeStations.size() - 1).equals(station);
+          if (station != null && !isRepeated) {
+            routeStations.add(station);
           }
         });
       });

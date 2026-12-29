@@ -207,6 +207,12 @@ def damage(new):
     return reasons
 
 
+def repeated(new):
+    """The site joins two parts of a route and gives the stop between them twice. The generator drops the second one."""
+    lines = {line for (line, _), stops in new['routes'].items() if any(first == second for first, second in zip(stops, stops[1:]))}
+    return ['lines with the same stop twice in a row: %s' % listing(labels(lines))] if lines else []
+
+
 def jumps(m):
     """Differences that are too large for one update. The number of all missing lines has its own rule below."""
     reasons = (over(len(m['stops_lost']), MAX_STOPS_REMOVED, 'stops removed')
@@ -231,7 +237,7 @@ CHANGES = (('lines_removed', 'lines removed'), ('lines_added', 'lines added'),
 
 
 def compare(old_path, new_path, limits=True):
-    """limits=False only checks that the new database is whole. Use it for a database that was published before."""
+    """limits=False only checks that the new database is whole. Use it for a database that was published before: version 162 has a stop twice in a row, and it must stay possible to restore it."""
     raw = {}
     for name, path in (('current', old_path), ('new', new_path)):
         try:
@@ -251,7 +257,7 @@ def compare(old_path, new_path, limits=True):
     hard = damage(new)
     lines = []
     if limits and new['stops'] and new['lines']:
-        hard += jumps(m)
+        hard += repeated(new) + jumps(m)
         lines = too_many_lines_missing(m)
     result.reasons = hard + lines
     result.broken = not new['stops'] and not new['lines']

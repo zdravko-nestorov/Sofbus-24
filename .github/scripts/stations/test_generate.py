@@ -6,7 +6,7 @@ from unittest import mock
 
 import generate
 import releases
-from kit_for_tests import NEW, Server, changed, database, day, published, run, without_lines
+from kit_for_tests import Server, changed, database, day, made, run, without_lines
 
 EMPTY = ('DELETE FROM SOF_STAT', 'DELETE FROM SOF_VEHI', 'DELETE FROM SOF_VEST')
 
@@ -71,18 +71,18 @@ class Generate(unittest.TestCase):
         self.assertIn('-Dsqlite.purejava=true', (self.fake / 'calls').read_text())
 
     def test_nothing_changed(self):
-        self.assertEqual(0, self.start(published(NEW)))
+        self.assertEqual(0, self.start(made()))
         self.assertIn('## Test: a real run would publish nothing, because nothing changed\n', self.page.read_text())
 
     def test_the_site_did_not_answer(self):
-        empty = database(published(NEW), *EMPTY).read_bytes()
+        empty = database(made(), *EMPTY).read_bytes()
         self.assertEqual(1, self.start(empty, empty))
         self.assertEqual(2, self.tries())
         self.assertIn('## Test: something is broken: the database is empty', self.page.read_text())
         self.assertIn('| Reason | the database is empty: the site did not answer', self.page.read_text())
 
     def test_the_second_try_helps(self):
-        self.assertEqual(0, self.start(database(published(NEW), *EMPTY).read_bytes(), changed()))
+        self.assertEqual(0, self.start(database(made(), *EMPTY).read_bytes(), changed()))
         self.assertEqual((2, True), (self.tries(), self.made() == changed()))
 
     def test_missing_lines(self):
@@ -98,7 +98,7 @@ class Generate(unittest.TestCase):
         self.assertIn('## New database: REFUSED\n', self.page.read_text())
 
     def test_bad_data_is_red_only_for_a_publish(self):
-        bad = database(published(NEW), 'DELETE FROM SOF_VEST').read_bytes()
+        bad = database(made(), 'DELETE FROM SOF_VEST').read_bytes()
         self.assertEqual(1, self.start(bad, bad, mode='publish'))
         self.setUp()
         self.assertEqual(0, self.start(bad, bad))

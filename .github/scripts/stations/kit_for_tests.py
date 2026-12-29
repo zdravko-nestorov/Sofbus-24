@@ -71,6 +71,17 @@ def database(content, *statements):
 NO_LOOSE_LINKS = 'DELETE FROM SOF_VEST WHERE FK_VEST_STAT_ID NOT IN (SELECT PK_STAT_ID FROM SOF_STAT) OR FK_VEST_VEHI_ID NOT IN (SELECT PK_VEHI_ID FROM SOF_VEHI)'
 
 
+# Version 162 has the same stop twice in a row on two lines. The generator does not make such a database any more.
+NO_STOP_TWICE = ('DELETE FROM SOF_VEST WHERE PK_VEST_ID IN (SELECT b.PK_VEST_ID FROM SOF_VEST a JOIN SOF_VEST b ON b.PK_VEST_ID = a.PK_VEST_ID + 1'
+                 ' AND a.FK_VEST_VEHI_ID = b.FK_VEST_VEHI_ID AND a.FK_VEST_STAT_ID = b.FK_VEST_STAT_ID AND a.VEST_DIRECTION = b.VEST_DIRECTION)')
+
+
+@functools.cache
+def made():
+    """Version 162 as the generator makes it today."""
+    return database(published(NEW), NO_STOP_TWICE).read_bytes()
+
+
 def without_lines(count, kind=1):
     """SQL that removes some lines of one type, and what belongs to them."""
     return ('DELETE FROM SOF_VEHI WHERE PK_VEHI_ID IN (SELECT PK_VEHI_ID FROM SOF_VEHI WHERE VEHI_SKGT_TYPE = %d ORDER BY PK_VEHI_ID LIMIT %d)' % (kind, count), NO_LOOSE_LINKS)
@@ -78,7 +89,7 @@ def without_lines(count, kind=1):
 
 def changed(name='NEW NAME', *statements):
     """The content of a good new database that is a little different from version 162."""
-    return database(published(NEW), "UPDATE SOF_STAT SET STAT_NAME = '%s' WHERE PK_STAT_ID = 5" % name, *statements).read_bytes()
+    return database(made(), "UPDATE SOF_STAT SET STAT_NAME = '%s' WHERE PK_STAT_ID = 5" % name, *statements).read_bytes()
 
 
 class FakeGitHub:
@@ -112,7 +123,7 @@ class Server:
         self.folder = pathlib.Path(tempfile.mkdtemp(dir=TEMP))
         self.git_folder = self.folder / 'server.git'
         self.public = self.folder / 'public.db'
-        self.public.write_bytes(published(NEW))
+        self.public.write_bytes(made())
         if not Server.template:
             Server.template = self.build()
         shutil.copytree(Server.template, self.git_folder)
@@ -133,7 +144,7 @@ class Server:
         for number, date in ((160, '2026-10-31'), (161, '2026-11-20'), (162, '2026-12-19')):
             for path in (releases.CONFIG, *releases.DATA_FILES):
                 (seed / path).parent.mkdir(parents=True, exist_ok=True)
-                (seed / path).write_bytes(published(number, path))
+                (seed / path).write_bytes(made() if number == NEW and path in (releases.DATABASE, releases.DATABASE_COPY) else published(number, path))
             when = date + 'T12:00:00+0200'
             run(seed, 'git', 'add', '.')
             run(seed, 'git', 'commit', '-qm', 'Version %d' % number, GIT_COMMITTER_DATE=when, GIT_AUTHOR_DATE=when)

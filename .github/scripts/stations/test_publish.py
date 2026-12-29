@@ -13,7 +13,7 @@ import issue
 import plan
 import publish
 import releases
-from kit_for_tests import NEW, NO_LOOSE_LINKS, TEMP, FakeGitHub, Server, changed, commit_of, database, day, published, real_repo, run, without_lines
+from kit_for_tests import NEW, NO_LOOSE_LINKS, TEMP, FakeGitHub, Server, changed, commit_of, database, day, made, published, real_repo, run, without_lines
 from releases import CONFIG, DATABASE, DATABASE_COPY, INFORMATION, METRO, Problem
 
 FRIDAY, MONDAY, TUESDAY = '2027-01-08', '2027-01-11', '2027-01-12'
@@ -99,7 +99,7 @@ class GoodUpdate(Publishing):
             self.assertEqual(before.replace(b'<NewSofbus24DBVersion>162<', b'<NewSofbus24DBVersion>163<'), self.server.file(CONFIG))
 
     def test_nothing_changed(self):
-        self.assertEqual(0, self.start('publish', content=published(NEW)))
+        self.assertEqual(0, self.start('publish', content=made()))
         self.assertEqual(([], 162, [('no-change', 162)]), (self.server.log(), self.server.number(), self.events()))
 
     def test_by_the_schedule(self):
@@ -126,7 +126,7 @@ class NothingGoesOut(Publishing):
         self.expect_nothing(1, 'the new database is from 07.01.2027', folder=self.folder(changed(), '2027-01-07'))
 
     def test_bad_data(self):
-        self.expect_nothing(1, 'too few line stops: 0', content=database(published(NEW), 'DELETE FROM SOF_VEST').read_bytes())
+        self.expect_nothing(1, 'too few line stops: 0', content=database(made(), 'DELETE FROM SOF_VEST').read_bytes())
         self.assertEqual([], self.events())
 
     def test_no_issue(self):
@@ -175,8 +175,8 @@ class StoppedInTheMiddle(Publishing):
     def test_the_next_run_has_the_old_data_again(self):
         """Phones with an older number can have the unfinished database as 162, so the good one gets a new number."""
         self.stop_after_the_data(changed())
-        self.assertEqual(0, self.next_run(published(NEW)))
-        self.assertEqual((163, sha(published(NEW))), (self.server.number(), self.data()))
+        self.assertEqual(0, self.next_run(made()))
+        self.assertEqual((163, sha(made())), (self.server.number(), self.data()))
 
     def test_the_next_run_compares_with_the_released_version(self):
         """8 lines go in the unfinished database, 4 more on the next day. That is 12 against the version the phones have."""
@@ -187,7 +187,7 @@ class StoppedInTheMiddle(Publishing):
 
     def test_the_next_run_has_bad_data(self):
         self.stop_after_the_data(changed())
-        self.assertEqual(1, self.next_run(database(published(NEW), 'DELETE FROM SOF_VEST').read_bytes()))
+        self.assertEqual(1, self.next_run(database(made(), 'DELETE FROM SOF_VEST').read_bytes()))
         self.assertEqual((1, 162), (len(self.server.log()), self.server.number()))
 
     def test_somebody_pushes_between_the_two(self):
@@ -288,7 +288,7 @@ class Restore(Publishing):
     def test_and_back_again(self):
         self.assertEqual(0, self.start('restore', version=161))
         self.assertEqual(0, self.start('restore', version=162))
-        self.assertEqual((164, sha(published(162))), (self.server.number(), self.data()))
+        self.assertEqual((164, sha(made())), (self.server.number(), self.data()))
         self.assertEqual(1, self.start('restore', version=162))
         self.assertIn('has the same data as the current one', self.page.read_text())
         self.assertEqual(164, self.server.number())
@@ -301,7 +301,7 @@ class Restore(Publishing):
 
     def test_a_broken_one_is_refused(self):
         seed = self.server.checkout()
-        for number, content in ((163, database(published(NEW), 'DELETE FROM SOF_VEST').read_bytes()), (164, published(NEW))):
+        for number, content in ((163, database(published(NEW), 'DELETE FROM SOF_VEST').read_bytes()), (164, made())):
             (seed / DATABASE).write_bytes(content)
             (seed / CONFIG).write_bytes(releases.NUMBER.sub(b'\\g<1>%d\\g<3>' % number, (seed / CONFIG).read_bytes()))
             run(seed, 'git', 'commit', '-qam', 'by hand')

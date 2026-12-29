@@ -8,7 +8,7 @@ import sys
 import unittest
 
 import gate
-from kit_for_tests import HERE, HOLIDAY_LINES, HOLIDAYS, NEW, NO_LOOSE_LINKS, OLD, database, published, without_lines
+from kit_for_tests import HERE, HOLIDAY_LINES, HOLIDAYS, NEW, NO_LOOSE_LINKS, NO_STOP_TWICE, OLD, database, made, published, without_lines
 
 LINE_94 = "(SELECT PK_VEHI_ID FROM SOF_VEHI WHERE VEHI_NUMBER = '94' AND VEHI_TYPE = 'BUS')"
 
@@ -30,10 +30,10 @@ class Gate(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.old, cls.new = database(published(OLD)), database(published(NEW))
+        cls.old, cls.new = database(published(OLD)), database(made())
 
     def compare(self, *statements):
-        return gate.compare(self.old, database(published(NEW), *statements))
+        return gate.compare(self.old, database(made(), *statements))
 
     def refused(self, reason, *statements, verdict=gate.REFUSED):
         result = self.compare(*statements)
@@ -42,7 +42,7 @@ class Gate(unittest.TestCase):
         return result
 
     def damaged(self, change, reason):
-        path = database(published(NEW))
+        path = database(made())
         change(path)
         result = gate.compare(self.old, path)
         self.assertEqual(gate.REFUSED, result.verdict)
@@ -56,11 +56,11 @@ class GoodData(Gate):
         self.assertEqual((gate.GOOD, [], ['BUS 40']), (result.verdict, result.reasons, result.missing_lines))
 
     def test_nothing_changed(self):
-        same = database(published(OLD))
-        self.assertEqual(gate.NO_CHANGE, gate.compare(self.old, same).verdict)
+        old, same = (database(published(OLD), NO_STOP_TWICE) for _ in range(2))
+        self.assertEqual(gate.NO_CHANGE, gate.compare(old, same).verdict)
         other_ids(same)
-        self.assertNotEqual(self.old.read_bytes(), same.read_bytes())
-        self.assertEqual(gate.NO_CHANGE, gate.compare(self.old, same).verdict)
+        self.assertNotEqual(old.read_bytes(), same.read_bytes())
+        self.assertEqual(gate.NO_CHANGE, gate.compare(old, same).verdict)
 
     def test_the_command(self):
         def command(old, new):
@@ -71,8 +71,21 @@ class GoodData(Gate):
 
         self.assertEqual((0, 'good', 1), command(self.old, self.new))
         self.assertEqual((10, 'no-change', 0), command(self.new, self.new))
-        self.assertEqual((1, 'refused-only-lines', 13), command(self.old, database(published(NEW), *without_lines(12))))
+        self.assertEqual((1, 'refused-only-lines', 13), command(self.old, database(made(), *without_lines(12))))
         self.assertEqual((1, 'refused', 0), command(self.old, database(b'')))
+
+
+class SameStopTwice(Gate):
+
+    def test_the_published_version_162_has_it(self):
+        result = gate.compare(self.old, database(published(NEW)))
+        self.assertEqual((gate.REFUSED, ['lines with the same stop twice in a row: BUS 63, BUS 69']), (result.verdict, result.reasons))
+
+    def test_it_can_still_be_restored(self):
+        self.assertEqual([], gate.compare(self.old, database(published(NEW)), limits=False).reasons)
+
+    def test_the_same_stop_later_in_the_route_is_fine(self):
+        self.assertEqual([], gate.repeated({'routes': {(('1', 'BUS'), 1): ['a', 'b', 'a'], (('1', 'BUS'), 2): ['a']}}))
 
 
 class MissingLines(Gate):
@@ -125,7 +138,7 @@ class MissingLines(Gate):
         gone = sorted(buses, key=lambda line: len(own[line]), reverse=True)[3:15]
         statements = ["DELETE FROM SOF_VEHI WHERE VEHI_NUMBER = '%s' AND VEHI_TYPE = '%s'" % line for line in gone]
         statements += ["DELETE FROM SOF_STAT WHERE STAT_NUMBER = '%s' AND STAT_TYPE = '%s'" % stop for line in gone for stop in own[line]]
-        result = gate.compare(self.new, database(published(NEW), *statements, NO_LOOSE_LINKS))
+        result = gate.compare(self.new, database(made(), *statements, NO_LOOSE_LINKS))
         self.assertGreater(len(result.changes['stops removed']), gate.MAX_STOPS_REMOVED)
         name, before, after = result.counts[-1]
         self.assertGreater(100 * (before - after) / before, gate.MAX_LINKS_CHANGE)
@@ -137,7 +150,7 @@ class MissingLines(Gate):
     def test_the_holidays(self):
         if not HOLIDAYS.exists():
             self.skipTest('the holiday database is a local file, it is not in the repository')
-        result = gate.compare(self.new, HOLIDAYS)
+        result = gate.compare(self.new, database(HOLIDAYS.read_bytes(), NO_STOP_TWICE))
         self.assertEqual((gate.ONLY_LINES, ['lines removed: 12, the limit is 10']), (result.verdict, result.reasons))
         self.assertEqual(HOLIDAY_LINES, result.missing_lines)
 
@@ -145,7 +158,7 @@ class MissingLines(Gate):
 class BrokenFile(Gate):
 
     def test_files(self):
-        size = len(published(NEW))
+        size = len(made())
         for wrong in (size // 2, size - 4096, size - 100, 0):
             self.damaged(lambda path: os.truncate(path, wrong), '^the new database is broken: (the file has %d bytes|sqlite: database disk image is malformed)' % wrong)
         result = gate.compare(self.old, self.old.with_name('missing.db'))
@@ -192,10 +205,10 @@ class BrokenData(Gate):
 class EarlierVersion(Gate):
 
     def test_only_the_database_itself_counts(self):
-        path = database(published(NEW), *without_lines(12))
+        path = database(made(), *without_lines(12))
         self.assertEqual(gate.ONLY_LINES, gate.compare(self.old, path).verdict)
         self.assertEqual(gate.GOOD, gate.compare(self.old, path, limits=False).verdict)
-        path = database(published(NEW), 'DELETE FROM SOF_VEST')
+        path = database(made(), 'DELETE FROM SOF_VEST')
         self.assertEqual(gate.REFUSED, gate.compare(self.old, path, limits=False).verdict)
 
 
