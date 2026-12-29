@@ -8,8 +8,8 @@ import zoneinfo
 
 SOFIA = zoneinfo.ZoneInfo('Europe/Sofia')
 
-# An update is due from these days of each month.
-DUE_DAYS = (4, 19)
+# An update is due once a week, from Tuesday. When that day is not allowed, the next allowed day takes its place.
+DUE_WEEKDAY = 1
 
 # The transport site hides lines around Christmas and New Year. Both days are included.
 CLOSED_FROM = (12, 20)
@@ -71,17 +71,12 @@ def why_closed(day):
 
 def due_since(day):
     """The last day, up to this one, from which an update was due."""
-    while day.day not in DUE_DAYS:
-        day -= ONE_DAY
-    return day
+    return day - (day.weekday() - DUE_WEEKDAY) % 7 * ONE_DAY
 
 
 def next_due(day):
     """The first day after this one from which an update is due."""
-    day += ONE_DAY
-    while day.day not in DUE_DAYS:
-        day += ONE_DAY
-    return day
+    return due_since(day) + 7 * ONE_DAY
 
 
 def is_due(day, last_done):

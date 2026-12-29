@@ -39,9 +39,10 @@ class Decide(unittest.TestCase):
         self.expect('none', 'not allowed, weekend', False, self.plan('schedule', '', '2027-01-09'))
 
     def test_the_schedule_publishes_when_it_is_due(self):
-        self.expect('publish', 'due since 04.01.2027', False, self.plan('schedule', '', '2027-01-08', state()))
-        self.expect('none', 'nothing due until 19.01.2027', False, self.plan('schedule', '', '2027-01-11', state('2027-01-08')))
-        self.expect('publish', 'due since 19.01.2027', False, self.plan('schedule', '', '2027-01-19', state('2027-01-08')))
+        self.expect('publish', 'due since 05.01.2027', False, self.plan('schedule', '', '2027-01-08', state()))
+        self.expect('none', 'nothing due until 12.01.2027', False, self.plan('schedule', '', '2027-01-11', state('2027-01-08')))
+        self.expect('publish', 'due since 12.01.2027', False, self.plan('schedule', '', '2027-01-12', state('2027-01-08')))
+        self.expect('none', 'nothing due until 19.01.2027', False, self.plan('schedule', '', '2027-01-12', state('2027-01-12')))     # the second start of the day
         self.expect('publish', 'not finished', False, self.plan('schedule', '', '2027-01-11', state('2027-01-08', unfinished=True)))
 
     def test_the_schedule_waits_two_working_days_for_the_second_try(self):
@@ -139,7 +140,7 @@ class TheScript(unittest.TestCase):
     def test_output_and_page(self):
         code, output, page = self.run_it(FakeGitHub(), EVENT='schedule')
         self.assertEqual((0, 'mode=publish\n'), (code, output))
-        self.assertIn('| Reason | due since 04.01.2027 |', page)
+        self.assertIn('| Reason | due since 05.01.2027 |', page)
         self.assertRegex(page, r'\| Look at the calendar and the last update \| done \| \d+\.\d s \|')
         code, output, page = self.run_it(None, today='2026-12-29', EVENT='schedule')
         self.assertEqual((0, 'mode=none\n'), (code, output))
@@ -238,8 +239,12 @@ class Workflow(unittest.TestCase):
         self.assertIn('        default: test', self.lines)
 
     def test_the_schedule(self):
-        """One time, only on working days, and in the morning in Sofia."""
-        self.assertEqual(["    - cron: '17 6 * * 1-5'"], [line for line in self.lines if 'cron' in line])
+        """Two times, because GitHub can drop one. Only on working days, in the day in Sofia."""
+        times = [re.fullmatch(r"    - cron: '(\d+) (\d+) \* \* 1-5'", line) for line in self.lines if '- cron' in line]
+        self.assertEqual(2, len(times))
+        for time in times:
+            self.assertIn(int(time[2]) + 2, range(8, 17), 'the hour in Sofia in winter, one more in summer')
+            self.assertNotIn(int(time[1]), (0, 30), 'at these minutes GitHub is busy')
 
 
 if __name__ == '__main__':

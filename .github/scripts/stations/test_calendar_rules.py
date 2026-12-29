@@ -48,22 +48,37 @@ class AllowedDays(unittest.TestCase):
 
 class Due(unittest.TestCase):
 
-    def test_the_two_days_of_a_month(self):
-        done = day('2027-01-08')
+    def test_from_tuesday_every_week(self):
+        done = day('2027-01-08')                                        # a Friday
+        self.assertFalse(rules.is_due(day('2027-01-11'), done))
+        self.assertTrue(rules.is_due(day('2027-01-12'), done))          # a Tuesday
+        self.assertTrue(rules.is_due(day('2027-01-18'), done))
+        done = day('2027-01-12')
+        self.assertFalse(rules.is_due(day('2027-01-12'), done))
         self.assertFalse(rules.is_due(day('2027-01-18'), done))
         self.assertTrue(rules.is_due(day('2027-01-19'), done))
-        self.assertTrue(rules.is_due(day('2027-02-03'), done))
-        done = day('2027-01-19')
-        self.assertFalse(rules.is_due(day('2027-01-19'), done))
-        self.assertFalse(rules.is_due(day('2027-02-03'), done))
-        self.assertTrue(rules.is_due(day('2027-02-04'), done))
+
+    def test_every_day_of_2027(self):
+        """The workflow starts every working day and each update is published. Only two of them are not on a Tuesday."""
+        published, done = [], day('2026-12-19')
+        for number in range(365):
+            now = day('2027-01-01') + datetime.timedelta(number)
+            if not rules.why_closed(now) and rules.is_due(now, done):
+                published.append(now)
+                done = now
+        tuesdays = [day('2027-01-12') + datetime.timedelta(7 * week) for week in range(49)]
+        self.assertEqual(day('2027-12-14'), tuesdays[-1])               # the next one is in the Christmas holidays
+        self.assertEqual(day('2027-05-04'), tuesdays[16])               # Easter, so the update is on Wednesday
+        tuesdays[16] = day('2027-05-05')
+        self.assertEqual([day('2027-01-08')] + tuesdays, published)     # a Friday, the first allowed day of the year
 
     def test_after_the_holidays(self):
         self.assertTrue(rules.is_due(day('2027-01-08'), day('2026-12-19')))
 
     def test_next_day(self):
-        self.assertEqual(day('2027-01-19'), rules.next_due(day('2027-01-08')))
-        self.assertEqual(day('2027-02-04'), rules.next_due(day('2027-01-19')))
+        self.assertEqual(day('2027-01-12'), rules.next_due(day('2027-01-08')))
+        self.assertEqual(day('2027-01-12'), rules.next_due(day('2027-01-11')))
+        self.assertEqual(day('2027-01-19'), rules.next_due(day('2027-01-12')))
         self.assertEqual(day('2028-01-04'), rules.next_due(day('2027-12-31')))
 
     def test_working_days(self):

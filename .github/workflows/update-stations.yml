@@ -22,9 +22,10 @@ on:
         type: string
         default: ''
 
-  # Every working day at 06:17 UTC, that is 08:17 or 09:17 in Sofia. GitHub can start it hours later. A run ends in seconds when nothing is due, or when the calendar does not allow the day.
+  # An update is due once a week, from Tuesday. The workflow starts twice on every working day, at 06:17 and 11:43 UTC, because GitHub can start a run hours later or drop it. A run ends in seconds when nothing is due, or when the calendar does not allow the day.
   schedule:
     - cron: '17 6 * * 1-5'
+    - cron: '43 11 * * 1-5'
 
 # Each job gets only the rights it needs.
 permissions: {}
