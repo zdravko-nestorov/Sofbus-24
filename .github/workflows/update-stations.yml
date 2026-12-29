@@ -28,7 +28,7 @@ on:
 
   # Every Tuesday at 07:17 in Sofia, 08:17 in summer. GitHub can start it hours later.
   schedule:
-    - cron: '37 * * * 2' # only on 29.12.2026, to see the first run by the schedule. Then '17 5 * * 2' comes back
+    - cron: '17 5 * * 2'
 
 # Each job gets only the rights it needs.
 permissions: {}
