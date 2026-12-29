@@ -7,6 +7,7 @@ It prints the text. FAILURE is what generate.py or publish.py left with tell(), 
 import datetime
 import json
 import os
+import re
 
 import gate
 import releases
@@ -15,25 +16,46 @@ import summary
 LINES, SITE, REFUSED, STOPPED = 'lines', 'site', 'refused', 'stopped'
 # (month, day), both included: the time around Christmas, and the summer holidays of the schools.
 HOLIDAYS = (((12, 20), (12, 31)), ((1, 1), (1, 10)), ((6, 15), (9, 14)))
-NAMES = {'BUS': 'автобуси', 'TRAM': 'трамваи', 'TROLLEY': 'тролеи'}
-UPDATES = 'https://github.com/zdravko-nestorov/Sofbus-24/actions/workflows/update-stations.yml'
-BY_HAND = 'отвори [страницата на обновяването](%s), натисни "Run workflow" и избери `publish`' % UPDATES
-ASK = 'Отвори Claude за Софбус 24 и му дай [това пускане](%(run)s).'
+NAMES = {'BUS': 'Автобуси', 'TRAM': 'Трамваи', 'TROLLEY': 'Тролеи'}
+YES, NOT_SURE, NO = '✅', '❔', '⚠️'
 
-# kind: (why, is it normal, what to do)
+NOTHING = '**Нищо.** Следващият опит е във вторник, %(next)s.'
+OPEN = '1. Отвори [страницата на обновяването](https://github.com/zdravko-nestorov/Sofbus-24/actions/workflows/update-stations.yml)\n2. Натисни **Run workflow**\n3. Избери `publish`\n'
+START = '%d. Натисни зеления бутон **Run workflow**'
+ASK = '1. Отвори Claude за Софбус 24\n2. Дай му [това пускане](%(run)s)'
+MISSING = 'Липсват **%(count)d линии**, а границата е %(limit)d:\n%(lines)s'
+
+# kind: (why, the sign of the answer, is it normal, what to do)
 CASES = {
-    LINES: ('Липсват %(count)d линии, а границата е %(limit)d: %(lines)s.',
-            'Не е сигурно. Сега няма празници или ваканция, а толкова линии рядко спират наведнъж.',
-            'Виж дали линиите наистина са спрени. Ако са, ' + BY_HAND + ' с отметка на "The missing lines really stopped".'),
-    SITE: ('Сайтът на градския транспорт не отговори или не даде използваеми данни: %(reasons)s.',
-           'Да, случва се.',
-           'Нищо, следващият опит е във вторник, %(next)s. Ако не искаш да чакаш, утре ' + BY_HAND + '.'),
-    REFUSED: ('Проверката отказа новите данни: %(reasons)s.', 'Не.', ASK),
-    STOPPED: ('Обновяването спря, преди да свърши: %(reasons)s. Телефоните имат добра база, защото номерът на новата излиза последен.', 'Не.', ASK),
+    LINES: (MISSING, NOT_SURE, '**Не е сигурно.** Сега няма празници или ваканция, а толкова линии рядко спират наведнъж.',
+            'Виж дали линиите наистина са спрени. Ако са:\n\n' + OPEN + '4. Сложи отметка на **The missing lines really stopped**\n' + START % 5),
+    SITE: ('Сайтът на градския транспорт не отговори или не даде използваеми данни:\n%(reasons)s', YES, '**Да, случва се.**',
+           NOTHING + '\n\nАко не искаш да чакаш, утре:\n\n' + OPEN + START % 4),
+    REFUSED: ('Проверката отказа новите данни:\n%(reasons)s', NO, '**Не.**', ASK),
+    STOPPED: ('Обновяването спря, преди да свърши:\n%(reasons)s\n\nТелефоните имат добра база, защото номерът на новата излиза последен.', NO, '**Не.**', ASK),
 }
+LINES_IN_HOLIDAYS = (MISSING, YES, '**Да, вероятно.** По празници и през ваканциите сайтът крие линиите, които не се движат.', NOTHING)
 
+# Only plain Markdown: Gmail drops everything else.
+TEXT = '''### 🚏 Спирките не са обновени
 
-LINES_IN_HOLIDAYS = (CASES[LINES][0], 'Да, вероятно. По празници и през ваканциите сайтът крие линиите, които не се движат.', 'Нищо, следващият опит е във вторник, %(next)s.')
+Приложението продължава с версия **%(version)d** от %(day)s.
+
+#### 🔎 Защо
+
+%(why)s
+
+#### %(sign)s Нормално ли е
+
+%(normal)s
+
+#### 👉 Какво да направиш
+
+%(do)s
+
+---
+
+[Виж пускането](%(run)s) · @zdravko-nestorov'''
 
 
 def tell(kind, reasons, lines=()):
@@ -46,30 +68,33 @@ def tell_result(result):
     tell(kind, result.reasons, result.missing_lines)
 
 
+def in_order(number):
+    """Numbers first, the ones with letters last: 58, 294, У1, У2, Х10."""
+    return re.sub(r'\d', '', number), int(re.sub(r'\D', '', number) or 0)
+
+
 def by_type(lines):
-    """BUS 58, BUS 68, TRAM 21 -> автобуси 58, 68; трамваи 21"""
     groups = {}
     for line in lines:
         kind, _, number = line.partition(' ')
         groups.setdefault(NAMES.get(kind, kind), []).append(number)
-    return '; '.join('%s %s' % (name, ', '.join(numbers)) for name, numbers in groups.items())
+    return '\n'.join('- **%s:** %s' % (name, ', '.join(sorted(numbers, key=in_order))) for name, numbers in groups.items())
 
 
 def text(left, release, today, run):
     try:
         found = json.loads(left)
-        why, normal, do = CASES[found['kind']]
+        case = CASES[found['kind']]
         reasons, lines = found['reasons'], found['lines']
         if found['kind'] == LINES and any(start <= (today.month, today.day) <= end for start, end in HOLIDAYS):
-            why, normal, do = LINES_IN_HOLIDAYS
+            case = LINES_IN_HOLIDAYS
     except (ValueError, KeyError, TypeError):
-        (why, normal, do), reasons, lines = CASES[REFUSED], ['the run left no reason'], []
+        case, reasons, lines = CASES[REFUSED], ['the run left no reason'], []
     # The reasons are English texts of the scripts. As code nothing in them can become a link or a mention.
-    facts = {'reasons': '`%s`' % ' '.join('; '.join(reasons).replace('`', ' ').split())[:600], 'lines': by_type(lines), 'count': len(lines), 'limit': gate.MAX_LINES_REMOVED, 'run': run,
-             'next': releases.show(today + datetime.timedelta(days=(releases.TUESDAY - today.weekday() - 1) % 7 + 1))}
-    parts = (('Какво стана', 'Спирките не са обновени. Приложението продължава с версия %d от %s.' % (release.number, releases.show(release.day))),
-             ('Защо', why % facts), ('Нормално ли е', normal), ('Какво да направиш', do % facts))
-    return '@zdravko-nestorov\n\n' + '\n\n'.join('**%s**: %s' % part for part in parts)
+    facts = {'reasons': '\n'.join('- `%s`' % ' '.join(reason.replace('`', ' ').split())[:200] for reason in reasons[:5]), 'lines': by_type(lines), 'count': len(lines), 'limit': gate.MAX_LINES_REMOVED,
+             'run': run, 'next': releases.show(today + datetime.timedelta(days=(releases.TUESDAY - today.weekday() - 1) % 7 + 1))}
+    why, sign, normal, do = case
+    return TEXT % {'version': release.number, 'day': releases.show(release.day), 'why': why % facts, 'sign': sign, 'normal': normal, 'do': do % facts, 'run': run}
 
 
 if __name__ == '__main__':
