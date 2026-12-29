@@ -1,4 +1,4 @@
-# Sofbus 24: stops and lines
+# Sofbus 24: Stops and lines
 
 [![Update stations](https://github.com/zdravko-nestorov/Sofbus-24/actions/workflows/update-stations.yml/badge.svg?branch=master)](https://github.com/zdravko-nestorov/Sofbus-24/actions/workflows/update-stations.yml)
 
