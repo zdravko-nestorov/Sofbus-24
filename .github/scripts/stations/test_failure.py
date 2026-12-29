@@ -27,13 +27,8 @@ class Text(unittest.TestCase):
         do, end = do.split('\n\n---\n\n')      # without the empty line Markdown makes a title of the line before
         self.assertEqual('[Виж пускането](%s) · @zdravko-nestorov' % RUN, end)
         self.assertNotIn('%(', text)
-        return self.without_space(why.removesuffix('\n\n')), self.without_space(normal.removesuffix('\n\n')), self.without_space(do)
-
-    def without_space(self, part):
-        """A part that ends with a list has an empty line for Gmail after it, and no other part has one."""
-        inside, space, after = part.partition('\n\n<br>')
-        self.assertEqual(('', bool(re.match(r'- |\d\. ', inside.splitlines()[-1]))), (after, bool(space)))
-        return inside
+        self.assertNotIn('<', text)      # Gmail makes a large hole of an empty line after a list
+        return why.removesuffix('\n\n'), normal.removesuffix('\n\n'), do
 
     def told(self, *args):
         """What a script leaves, as the last job gets it."""
