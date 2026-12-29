@@ -1,5 +1,6 @@
 """Runs generate.py with a false java, which puts prepared databases in the place of the generator's."""
 
+import json
 import os
 import unittest
 from unittest import mock
@@ -34,6 +35,7 @@ class Generate(unittest.TestCase):
         self.fake = self.server.folder
         self.out = self.fake / 'out'
         self.page = self.fake / 'page'
+        self.output = self.fake / 'output'
         self.command('java', JAVA)
         self.command('javac', '#!/bin/sh\necho "$@" > "$FAKE/compiled"\n')
 
@@ -50,8 +52,8 @@ class Generate(unittest.TestCase):
         before = os.getcwd()
         os.chdir(self.server.checkout())
         self.addCleanup(os.chdir, before)
-        env = dict(FAKE=str(self.fake), PATH='%s:%s' % (self.fake / 'bin', os.environ['PATH']), MODE=mode, GITHUB_STEP_SUMMARY=str(self.page))
-        with mock.patch.dict(os.environ, env), mock.patch('generate.PAUSE', 0), mock.patch('builtins.print'), mock.patch('calendar_rules.today', lambda: day('2027-01-08')):
+        env = dict(FAKE=str(self.fake), PATH='%s:%s' % (self.fake / 'bin', os.environ['PATH']), ACTION=mode, GITHUB_STEP_SUMMARY=str(self.page), GITHUB_OUTPUT=str(self.output))
+        with mock.patch.dict(os.environ, env), mock.patch('generate.PAUSE', 0), mock.patch('builtins.print'), mock.patch('releases.today', lambda: day('2027-01-08')):
             return generate.main(str(self.out))
 
     def tries(self):
@@ -85,17 +87,34 @@ class Generate(unittest.TestCase):
         self.assertEqual(0, self.start(database(made(), *EMPTY).read_bytes(), changed()))
         self.assertEqual((2, True), (self.tries(), self.made() == changed()))
 
+    def left(self):
+        """What the last job of the workflow gets."""
+        lines = [line for line in self.output.read_text().splitlines() if line.startswith('failure=')] if self.output.exists() else []
+        return json.loads(lines[0].split('=', 1)[1])['kind'] if lines else None
+
     def test_missing_lines(self):
-        """A clear answer, so a test is green. For a publish the next job decides."""
+        """A clear answer, so a test is green."""
         twelve = changed('X', *without_lines(12))
         self.assertEqual(0, self.start(twelve))
-        self.assertIn('## Test: a real run would refuse this database: lines removed: 12, the limit is 10. When the same lines', self.page.read_text())
+        self.assertIn('## Test: a real run would refuse this database: lines removed: 12, the limit is 10\n', self.page.read_text())
         self.assertIn('| Reason | lines removed: 12, the limit is 10 |', self.page.read_text())
         self.assertEqual(1, self.tries())
+        for mode in ('', 'publish'):
+            self.setUp()
+            self.assertEqual((1, 'lines'), (self.start(twelve, mode=mode), self.left()))
         self.setUp()
-        self.assertEqual(0, self.start(twelve, mode='publish'))
+        with mock.patch.dict(os.environ, LINES_STOPPED='true'):
+            self.assertEqual((0, None), (self.start(twelve, mode='publish'), self.left()))
         self.assertEqual(twelve, self.made())
-        self.assertIn('## New database: REFUSED\n', self.page.read_text())
+
+    def test_what_is_left_for_the_last_job(self):
+        bad, empty = (database(made(), *lines).read_bytes() for lines in (('DELETE FROM SOF_VEST',), EMPTY))
+        for content, kind in ((bad, 'refused'), (empty, 'site'), (None, 'site'), (changed(), None), (made(), None)):
+            self.setUp()
+            self.assertEqual((int(bool(kind)), kind), (self.start(content, content, mode=''), self.left()))
+        self.setUp()
+        self.command('javac', '#!/bin/sh\nexit 1\n')
+        self.assertEqual((1, 'stopped'), (self.start(changed(), mode=''), self.left()))
 
     def test_bad_data_is_red_only_for_a_publish(self):
         bad = database(made(), 'DELETE FROM SOF_VEST').read_bytes()
@@ -108,11 +127,6 @@ class Generate(unittest.TestCase):
         for mode in ('test', 'publish'):
             self.assertEqual(1, self.start(b'no database', b'no database', mode=mode))
             self.setUp()
-
-    def test_the_first_line_names_the_calendar(self):
-        good = generate.gate.Result(generate.gate.GOOD, [])
-        self.assertNotIn('Today', generate.real_run(good, day('2027-01-08')))
-        self.assertIn('Today it would not start at all: not allowed, holidays', generate.real_run(good, day('2026-12-28')))
 
     def test_the_generator_stops(self):
         self.assertEqual(1, self.start())

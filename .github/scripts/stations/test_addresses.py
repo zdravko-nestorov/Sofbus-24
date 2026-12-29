@@ -10,7 +10,8 @@ import kit_for_tests
 import releases
 
 REPO = pathlib.Path(kit_for_tests.real_repo())
-WORKFLOW = pathlib.Path(__file__).resolve().parents[2] / 'workflows' / 'update-stations.yml'
+HERE = pathlib.Path(__file__).resolve().parent
+WORKFLOW = next(path for path in (HERE.parent / 'update-stations.yml', HERE.parent.parent / 'workflows' / 'update-stations.yml') if path.is_file())
 APP_FILES = (
     'HoloDesign-ver.3/ConfigData/ConfigurationDetails/configuration.xml',
     'HoloDesign-ver.3/ConfigData/Databases/sofbus24.db',

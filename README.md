@@ -42,15 +42,14 @@ A push to `master` is live at once: it reaches people without a new version of t
 
 ## The weekly update
 
-The workflow [Update stations](.github/workflows/update-stations.yml) looks every working day if an update is due. That is once a week, from Tuesday.
+The workflow [Update stations](.github/workflows/update-stations.yml) runs every Tuesday. GitHub can start it some hours late.
 
 1. The generator reads all lines and stops from the website of the operator and makes a new database.
 2. A check compares it with the published one. It refuses the new one when too much is missing or changed.
 3. The new database is pushed first.
 4. A few minutes later its new number is pushed in `configuration.xml`, and the apps start to download it.
-5. The result is written in the issue [Stops updates (automatic)](https://github.com/zdravko-nestorov/Sofbus-24/issues/18).
 
-**It does not publish** on weekends, on public holidays and from 20 December to 7 January, because lines that do not run then are missing from the website. It also publishes nothing when the data is the same or the check refuses it. The old database then stays.
+**It publishes nothing** when the data is the same or the check refuses it. The old database then stays, and the next try is the next Tuesday. More than 10 missing lines are always refused. This is normal around Christmas and in the school holidays, because the website hides lines that do not run then. When nothing goes out, the last job writes the reason in the issue [Stops updates (automatic)](https://github.com/zdravko-nestorov/Sofbus-24/issues/18).
 
 ## Run it yourself
 
@@ -64,7 +63,7 @@ cd Sofbus-24
 python3 -B -m unittest discover -s .github/scripts/stations
 
 # a new database and its check, about 2 minutes
-MODE=test python3 .github/scripts/stations/generate.py ../new-stations
+ACTION=test python3 .github/scripts/stations/generate.py ../new-stations
 ```
 
 The second command asks the live website of the operator, so please do not run it often. Its result is in `../new-stations`. It also changes four data files in your clone: do not commit them. On a holiday the check normally refuses the new database, because lines are missing.

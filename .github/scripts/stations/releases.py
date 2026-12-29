@@ -7,8 +7,7 @@ import dataclasses
 import datetime
 import re
 import subprocess
-
-import calendar_rules
+import zoneinfo
 
 ROOT = 'HoloDesign-ver.3/'
 CONFIG = ROOT + 'ConfigData/ConfigurationDetails/configuration.xml'
@@ -16,6 +15,8 @@ DATABASE = ROOT + 'ConfigData/Databases/sofbus24.db'       # the file the app do
 DATABASE_COPY = ROOT + 'Database/database/api/sofbus24.db'  # the same file, where the generator writes it
 INFORMATION = ROOT + 'Database/info/api/Information.txt'
 METRO = ROOT + 'MetroSchedule/properties/metro_coordinates.properties'
+TUESDAY = 1   # the day of the schedule in update-stations.yml
+SOFIA = zoneinfo.ZoneInfo('Europe/Sofia')
 DATA_FILES = (DATABASE, DATABASE_COPY, INFORMATION, METRO)
 
 NUMBER = re.compile(rb'(<NewSofbus24DBVersion>)([0-9]+)(</NewSofbus24DBVersion>)')
@@ -30,6 +31,14 @@ class Release:
     number: int
     commit: str
     day: datetime.date
+
+
+def today():
+    return datetime.datetime.now(SOFIA).date()
+
+
+def show(day):
+    return day.strftime('%d.%m.%Y')
 
 
 def git(repo, *args):
@@ -66,7 +75,7 @@ def released(repo):
     """The version that the phones get now."""
     for number, commit in history(repo):
         seconds = int(git(repo, 'show', '-s', '--format=%ct', commit))
-        return Release(number, commit, datetime.datetime.fromtimestamp(seconds, calendar_rules.SOFIA).date())
+        return Release(number, commit, datetime.datetime.fromtimestamp(seconds, SOFIA).date())
     raise Problem('no version number found in the history of ' + CONFIG)
 
 

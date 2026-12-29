@@ -92,24 +92,6 @@ def changed(name='NEW NAME', *statements):
     return database(made(), "UPDATE SOF_STAT SET STAT_NAME = '%s' WHERE PK_STAT_ID = 5" % name, *statements).read_bytes()
 
 
-class FakeGitHub:
-    """One issue with its comments."""
-
-    def __init__(self, title='Stops updates (automatic)', author='owner', kind='User'):
-        self.issues = [{'number': 7, 'title': title, 'user': {'login': author, 'type': kind}}]
-        self.comments = []
-
-    def write(self, body, author='github-actions[bot]', kind='Bot'):
-        self.comments.append({'body': body, 'user': {'login': author, 'type': kind}})
-
-    def __call__(self, method, path, body=None):
-        if method == 'POST' and path == 'issues/7/comments':
-            return self.write(body['body'])
-        rows = {'issues': self.issues, 'issues/7/comments': self.comments}[path.split('?')[0]]
-        page = int(path.rsplit('&page=', 1)[-1].rsplit('?page=', 1)[-1])
-        return rows[(page - 1) * 100:page * 100]
-
-
 def run(folder, *command, **env):
     return subprocess.run(command, cwd=folder, check=True, capture_output=True, env={**os.environ, **env}).stdout
 

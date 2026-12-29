@@ -3,7 +3,7 @@
 
 Usage: generate.py OUT
 
-Run it from the root of the repository. OUT gets the new files, the logs of the generator and the report of the gate. Exit 1 always means that somebody must look. With MODE=test that is only when something is broken: a clear answer of the checks, good or refused, is what a test is for, and the page says what a real run would do. With MODE=publish a refused database is an error too, but not one that only misses too many lines, because publish.py decides about the second try.
+Run it from the root of the repository. OUT gets the new files, the logs of the generator and the report of the gate. Exit 1 always means that somebody must look. With ACTION=test that is only when something is broken: a clear answer of the checks, good or refused, is what a test is for, and the page says what a real run would do. Else a refused database is an error too.
 """
 
 import glob
@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 
-import calendar_rules
+import failure
 import gate
 import releases
 import summary
@@ -63,7 +63,7 @@ def read(path):
 
 
 def make(repo, out, steps):
-    """At most two tries. Missing lines are no reason for the second one: they have their own rule."""
+    """At most two tries. Missing lines are no reason for the second one, the site gives the same ones again."""
     with tempfile.TemporaryDirectory() as work:
         old = os.path.join(work, 'old.db')
         with open(old, 'wb') as file:
@@ -81,30 +81,24 @@ def make(repo, out, steps):
             time.sleep(PAUSE)
 
 
-def real_run(result, today):
+def real_run(result):
     """The answer of a test in one line: what a run that may publish would do with this database, and why."""
     if result.broken:
         return 'something is broken: ' + '; '.join(result.reasons)
-    if result.verdict == gate.GOOD:
-        answer = 'a real run would publish this database, all checks passed'
-    elif result.verdict == gate.NO_CHANGE:
-        answer = 'a real run would publish nothing, because nothing changed'
-    else:
-        answer = 'a real run would refuse this database: ' + '; '.join(result.reasons)
-        if result.verdict == gate.ONLY_LINES:
-            answer += '. When the same lines are still missing some working days later, it would go out'
-    closed = calendar_rules.why_closed(today)
-    return answer + ('. Today it would not start at all: ' + closed if closed else '')
+    if result.verdict == gate.NO_CHANGE:
+        return 'a real run would publish nothing, because nothing changed'
+    if gate.allowed(result):
+        return 'a real run would publish this database, all checks passed'
+    return 'a real run would refuse this database: ' + '; '.join(result.reasons)
 
 
 def main(out):
     os.makedirs(out, exist_ok=True)
-    steps = summary.Steps()
-    today = calendar_rules.today()
+    steps, today, crashed = summary.Steps(), releases.today(), False
     try:
         result = make('.', out, steps)
     except releases.Problem as problem:
-        result = gate.Result(gate.REFUSED, [str(problem)], broken=True)
+        result, crashed = gate.Result(gate.REFUSED, [str(problem)], broken=True), True
     report = gate.report(result)
     with open(os.path.join(out, 'gate.txt'), 'w', encoding='utf-8') as file:
         file.write(report + '\n')
@@ -114,19 +108,20 @@ def main(out):
     with open(os.path.join(out, 'day.txt'), 'w') as file:
         file.write(today.isoformat())
 
-    good = result.verdict in (gate.GOOD, gate.NO_CHANGE)
+    good, test = gate.allowed(result), os.environ.get('ACTION') == 'test'
     title = 'New database: ' + ('good' if good else 'REFUSED') + (', nothing changed' if result.verdict == gate.NO_CHANGE else '')
-    facts = [('Day', calendar_rules.show(today)), ('Result of the checks', result.verdict)]
+    facts = [('Day', releases.show(today)), ('Result of the checks', result.verdict)]
     facts += [('Reason', reason) for reason in result.reasons] + gate.facts(result)
-    publishes = os.environ.get('MODE') == 'publish'
-    if not publishes:
-        title = 'Test: ' + real_run(result, today)
+    if test:
+        title = 'Test: ' + real_run(result)
         # Shown above everything else on the page of the run.
         print('::%s title=Test::%s' % ('error' if result.broken else 'notice', title.removeprefix('Test: ').replace('%', '%25').replace('\n', ' ')), flush=True)
     summary.write(title, facts, steps, report)
-    if publishes:
-        return 0 if good or result.verdict == gate.ONLY_LINES else 1
-    return int(result.broken)
+    if crashed:
+        failure.tell(failure.STOPPED, result.reasons)
+    elif not good:
+        failure.tell_result(result)
+    return int(result.broken) if test else int(not good)
 
 
 if __name__ == '__main__':

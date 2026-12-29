@@ -1,4 +1,4 @@
-"""What a run tells: the page of the run on GitHub, and the values for the next job."""
+"""What a run tells: the page of the run on GitHub, and a value for the next job."""
 
 import contextlib
 import os
@@ -29,7 +29,7 @@ def table(head, rows):
     return '\n'.join('| %s |' % ' | '.join(line) for line in lines)
 
 
-def write(title, facts, steps, details='', page=True):
+def write(title, facts, steps, details=''):
     """Print the facts, and add them to the page of the run. details is long text, shown as it is."""
     parts = ['## ' + title]
     if facts:
@@ -40,8 +40,7 @@ def write(title, facts, steps, details='', page=True):
         parts.append('```\n%s\n```' % details.replace('`', ' '))
     text = '\n\n'.join(parts) + '\n\n'
     print(text, flush=True)
-    if page:
-        append('GITHUB_STEP_SUMMARY', text)
+    append('GITHUB_STEP_SUMMARY', text)
 
 
 def output(name, value):

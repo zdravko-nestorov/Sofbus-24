@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 import gate
 from kit_for_tests import HERE, HOLIDAY_LINES, HOLIDAYS, NEW, NO_LOOSE_LINKS, NO_STOP_TWICE, OLD, database, made, published, without_lines
@@ -117,7 +118,7 @@ class MissingLines(Gate):
         self.refused('TROLLEYBUS lines lost: 3, the limit is 2', *without_lines(3, gate.TROLLEYBUS))
         self.refused('NIGHT BUS lines lost: 1, the limit is 0', *without_lines(1, gate.NIGHT_BUS))
 
-    def test_a_type_over_its_limit_gets_no_second_try(self):
+    def test_a_type_over_its_limit_is_a_hard_refusal(self):
         """Also when the number of all lines is over its limit too."""
         result = self.refused('NIGHT BUS lines lost: 1, the limit is 0', *without_lines(1, gate.NIGHT_BUS), *without_lines(12))
         self.assertIn('lines removed: 14, the limit is 10', result.reasons)
@@ -158,6 +159,15 @@ class MissingLines(Gate):
         result = gate.compare(self.new, database(HOLIDAYS.read_bytes(), NO_STOP_TWICE))
         self.assertEqual((gate.ONLY_LINES, ['lines removed: 12, the limit is 10']), (result.verdict, result.reasons))
         self.assertEqual(HOLIDAY_LINES, result.missing_lines)
+
+
+class ByHand(unittest.TestCase):
+
+    def test_the_check_mark_opens_only_the_line_limit(self):
+        for mark, opens in (('true', True), ('false', False), ('', False), ('True', False), (None, False)):
+            with mock.patch.dict(os.environ, {} if mark is None else {'LINES_STOPPED': mark}):
+                got = {verdict: gate.allowed(gate.Result(verdict, [])) for verdict in gate.EXIT_CODES}
+            self.assertEqual({gate.GOOD: True, gate.NO_CHANGE: True, gate.REFUSED: False, gate.ONLY_LINES: opens}, got, mark)
 
 
 class BrokenFile(Gate):

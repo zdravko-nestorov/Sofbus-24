@@ -12,7 +12,7 @@ The last line of the output is for scripts: RESULT and a JSON object. Its verdic
 
 Row order in the tables and the autoincrement ids are ignored. The order of the stops inside one route is data, so it counts. The *_SKGT_* columns are not read by the app, so a change only there is "no real change".
 
-The limits come from all databases published between 22.09.2024 and 19.12.2026. The number after "history" is the largest step seen there. If a real change is bigger than a limit, publish by hand.
+The limits come from all databases published between 22.09.2024 and 19.12.2026. The number after "history" is the largest step seen there. If a real change is bigger than a limit, change the limit here.
 """
 
 import collections
@@ -39,7 +39,7 @@ MAX_LINES_HALVED = 3         # history 1
 # Types that lose more lines than this are refused every time, like a lost metro line. A real change of this size waits for the owner, who then changes the limit here.
 MAX_TYPE_LOSS = {TRAM: 4, TROLLEYBUS: 2, NIGHT_BUS: 0, METRO: 0}  # history 2, 1, 0, 0
 
-# LINE LIMIT, for all types together. Only this one gets a second try: the same missing lines some working days later are a real change, and go out. There is no own limit for buses, because this one is always reached first.
+# LINE LIMIT, for all types together. Only this one can be accepted by hand, see allowed(). There is no own limit for buses, because this one is always reached first.
 MAX_LINES_REMOVED = 10       # history 10
 
 # Floors, so that many small losses in a row cannot add up unseen.
@@ -270,6 +270,11 @@ def compare(old_path, new_path, limits=True):
     elif all(old[part] == new[part] for part in ('stops', 'lines', 'routes')):
         result.verdict = NO_CHANGE
     return result
+
+
+def allowed(result):
+    """May it go out? LINES_STOPPED is the check mark of a start by hand: the owner looked, and the missing lines really stopped. It opens only the line limit."""
+    return result.verdict in (GOOD, NO_CHANGE) or result.verdict == ONLY_LINES and os.environ.get('LINES_STOPPED') == 'true'
 
 
 def report(result):

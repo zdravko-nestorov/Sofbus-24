@@ -1,8 +1,8 @@
-# Updates the stops and lines of the app: makes a new database, compares it with the published one, and publishes it when all checks pass.
+# Updates the stops and lines of the app, every Tuesday: makes a new database, compares it with the published one, and publishes it when all checks pass.
 #
-# A push to master is live for every phone at once, so the checks decide and not the person who starts it. The scripts are in .github/scripts/stations/, each one says at its top what it does. calendar_rules.py has the days, gate.py the limits, plan.py the decisions, publish.py the two commits.
+# A push to master is live for every phone at once, so the checks decide. The scripts are in .github/scripts/stations/, each one says at its top what it does. gate.py has the limits.
 #
-# Red always means: look at this. Something is broken, or a run that may publish was refused. Then the published database stays as it was. Green: published, nothing to do today, or a test that got a clear answer, also when the answer is "refused". What happened is on the page of the run, and in the open issue "Stops updates (automatic)".
+# Red means: nothing new was published, look at this. The last job writes why into issue 18. Green: published, nothing changed, or a test that got a clear answer, also when the answer is "refused".
 
 name: Update stations
 
@@ -21,12 +21,14 @@ on:
         description: 'Only for restore: the number of the version that comes back'
         type: string
         default: ''
+      lines_stopped:
+        description: 'The missing lines really stopped (only for publish, all other checks stay)'
+        type: boolean
+        default: false
 
-  # An update is due once a week, from Tuesday. The workflow starts twice on every working day, at 06:17 and 11:43 UTC, because GitHub can start a run hours later or drop it. A run ends in seconds when nothing is due, or when the calendar does not allow the day.
+  # Every Tuesday. GitHub can start it hours later.
   schedule:
-    - cron: '17 6 * * 1-5'
-    - cron: '43 11 * * 1-5'
-    - cron: '3-58/5 * * * *' # for a short time, to see that GitHub starts it
+    - cron: '17 2 * * 2'
 
 # Each job gets only the rights it needs.
 permissions: {}
@@ -42,40 +44,20 @@ defaults:
 
 env:
   # What the person chose. It reaches the scripts only as a variable, never as a part of a command.
-  EVENT: ${{ github.event_name }}
   ACTION: ${{ inputs.action }}
   VERSION: ${{ inputs.version }}
+  LINES_STOPPED: ${{ inputs.lines_stopped }}
 
 jobs:
-  plan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: read
-    outputs:
-      mode: ${{ steps.plan.outputs.mode }}
-    steps:
-      # fetch-depth 0: the released version is found in the history.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: master
-          fetch-depth: 0
-          persist-credentials: false
-      - name: What may this run do
-        id: plan
-        run: python3 .github/scripts/stations/plan.py
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-
   # Runs the generator with the answers of the transport site, so it has no right to change anything.
   generate:
-    needs: plan
-    if: needs.plan.outputs.mode == 'test' || needs.plan.outputs.mode == 'publish'
+    if: github.event_name == 'schedule' || inputs.action == 'test' || inputs.action == 'publish'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
+    outputs:
+      failure: ${{ steps.work.outputs.failure }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,9 +69,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Make and check a new database
+        id: work
         run: python3 .github/scripts/stations/generate.py "$RUNNER_TEMP/new"
-        env:
-          MODE: ${{ needs.plan.outputs.mode }}
       - name: Keep the new database, the logs and the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -101,13 +82,14 @@ jobs:
           overwrite: true
 
   publish:
-    needs: [plan, generate]
-    if: needs.plan.outputs.mode == 'publish'
+    needs: generate
+    if: github.event_name == 'schedule' || inputs.action == 'publish'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       contents: write
-      issues: write
+    outputs:
+      failure: ${{ steps.work.outputs.failure }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,26 +100,45 @@ jobs:
           name: new-stations
           path: ${{ runner.temp }}/new
       - name: Publish the new database
-        if: needs.plan.outputs.mode == 'publish'
+        id: work
         run: python3 .github/scripts/stations/publish.py publish "$RUNNER_TEMP/new"
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
 
   restore:
-    needs: plan
-    if: needs.plan.outputs.mode == 'restore'
+    if: inputs.action == 'restore'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       contents: write
-      issues: write
+    outputs:
+      failure: ${{ steps.work.outputs.failure }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: master
           fetch-depth: 0
       - name: Publish the earlier version again
-        if: needs.plan.outputs.mode == 'restore'
+        id: work
         run: python3 .github/scripts/stations/publish.py restore
+
+  # GitHub mails the comment to the owner. A job that ran out of time counts as cancelled.
+  tell:
+    needs: [generate, publish, restore]
+    if: always() && inputs.action != 'test' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Say why in the issue
+        run: python3 .github/scripts/stations/failure.py | tee "$GITHUB_STEP_SUMMARY" | gh issue comment 18 --body-file -
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          FAILURE: ${{ needs.generate.outputs.failure || needs.publish.outputs.failure || needs.restore.outputs.failure }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

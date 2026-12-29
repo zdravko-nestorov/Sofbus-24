@@ -2,6 +2,7 @@
 
 import hashlib
 import inspect
+import json
 import os
 import pathlib
 import tempfile
@@ -9,14 +10,12 @@ import unittest
 from unittest import mock
 
 import gate
-import issue
-import plan
 import publish
 import releases
-from kit_for_tests import NEW, NO_LOOSE_LINKS, TEMP, FakeGitHub, Server, changed, commit_of, database, day, made, published, real_repo, run, without_lines
+from kit_for_tests import NEW, TEMP, Server, changed, commit_of, database, day, made, published, real_repo, run, without_lines
 from releases import CONFIG, DATABASE, DATABASE_COPY, INFORMATION, METRO, Problem
 
-FRIDAY, MONDAY, TUESDAY = '2027-01-08', '2027-01-11', '2027-01-12'
+FRIDAY, MONDAY = '2027-01-08', '2027-01-11'
 DATA_COMMIT = ('[08.01.2027] Update Vehicle and Stations (data)', 'github-actions[bot]', sorted(releases.DATA_FILES))
 NUMBER_COMMIT = ('[08.01.2027] Update Vehicle and Stations', 'github-actions[bot]', [CONFIG])
 NO_CONFIG = 'while read old new ref; do if git diff --name-only $old $new | grep -q configuration.xml; then echo "server is broken" >&2; exit 1; fi; done'
@@ -33,8 +32,8 @@ class Publishing(unittest.TestCase):
 
     def setUp(self):
         self.server = Server()
-        self.github = FakeGitHub()
         self.page = self.server.folder / 'page'
+        self.output = self.server.folder / 'output'
 
     def folder(self, content, today):
         """What generate.py leaves for the publisher."""
@@ -45,21 +44,22 @@ class Publishing(unittest.TestCase):
         (folder / 'day.txt').write_text(today)
         return folder
 
-    def start(self, mode, today=FRIDAY, content=None, checkout=None, folder=None, event='workflow_dispatch', action=None, version=''):
+    def start(self, mode, today=FRIDAY, content=None, checkout=None, folder=None, version='', stopped=''):
         target = publish.Target(repo=str(checkout or self.server.checkout()), public=self.server.public.as_uri(), gap=0.2, limit=1.5, pause=0.05)
         # Every run commits one minute after the one before, on the day of the test.
         Publishing.runs += 1
         now = '%sT%02d:%02d:00+0200' % (today, 9 + self.runs // 60, self.runs % 60)
-        env = dict(GIT_COMMITTER_DATE=now, GIT_AUTHOR_DATE=now, GITHUB_TOKEN='x', GITHUB_REPOSITORY='owner/repo', GITHUB_STEP_SUMMARY=str(self.page), EVENT=event, ACTION=mode if action is None else action, VERSION=str(version))
-        with mock.patch.dict(os.environ, env), mock.patch('issue.github', lambda *_: self.github), \
-                mock.patch('calendar_rules.today', lambda: day(today)), mock.patch('builtins.print'):
+        env = dict(GIT_COMMITTER_DATE=now, GIT_AUTHOR_DATE=now, GITHUB_STEP_SUMMARY=str(self.page), GITHUB_OUTPUT=str(self.output), VERSION=str(version), LINES_STOPPED=stopped)
+        with mock.patch.dict(os.environ, env), mock.patch('releases.today', lambda: day(today)), mock.patch('builtins.print'):
             return publish.main(mode, folder or (self.folder(content, today) if content else None), target)
 
     def data(self):
         return sha(self.server.file(DATABASE))
 
-    def events(self):
-        return [(event.kind, event.number) for event in issue.events(self.github, 7)]
+    def left(self):
+        """What the last job of the workflow gets, None after a good run."""
+        lines = self.output.read_text().splitlines() if self.output.exists() else []
+        return json.loads(lines[-1].removeprefix('failure=')) if lines else None
 
     def before_the_number(self, action):
         """Does something while the publisher waits for the public address."""
@@ -86,8 +86,8 @@ class GoodUpdate(Publishing):
         self.assertEqual(163, self.server.number())
         self.assertEqual([sha(new), sha(new)], [sha(self.server.file(path)) for path in (DATABASE, DATABASE_COPY)])
         self.assertEqual([b'Information of 2027-01-08', b'Metro of 2027-01-08'], [self.server.file(path) for path in (INFORMATION, METRO)])
-        self.assertEqual([('published', 163)], self.events())
-        self.assertIn('| lines | 140 -> 140 |', self.github.comments[0]['body'])
+        self.assertIsNone(self.left())
+        self.assertIn('| lines | 140 -> 140 |', self.page.read_text())
         self.assertRegex(self.page.read_text(), r'\| Push the number 163 \| done \| \d')
 
     def test_only_the_number_changes_in_the_file(self):
@@ -100,12 +100,7 @@ class GoodUpdate(Publishing):
 
     def test_nothing_changed(self):
         self.assertEqual(0, self.start('publish', content=made()))
-        self.assertEqual(([], 162, [('no-change', 162)]), (self.server.log(), self.server.number(), self.events()))
-
-    def test_by_the_schedule(self):
-        self.assertEqual(0, self.start('publish', content=changed(), event='schedule', action=''))
-        self.assertEqual((163, [('published', 163)]), (self.server.number(), self.events()))
-
+        self.assertEqual(([], 162, None), (self.server.log(), self.server.number(), self.left()))
 
 class NothingGoesOut(Publishing):
 
@@ -114,24 +109,12 @@ class NothingGoesOut(Publishing):
         self.assertEqual(([], 162), (self.server.log(), self.server.number()))
         self.assertIn(text, self.page.read_text())
 
-    def test_the_calendar_and_the_choice_count_here_too(self):
-        self.expect_nothing(1, 'not allowed, holidays', today='2027-01-07')
-        self.expect_nothing(1, 'not allowed, weekend', today='2027-01-09')
-        self.expect_nothing(0, 'not allowed, holidays', today='2027-01-07', event='schedule', action='')
-        self.expect_nothing(1, 'unknown choice', action='')
-        self.expect_nothing(1, 'unknown choice', action='Publish ')
-        self.expect_nothing(0, 'publishes nothing', action='test')
-
     def test_the_database_of_another_day(self):
         self.expect_nothing(1, 'the new database is from 07.01.2027', folder=self.folder(changed(), '2027-01-07'))
 
     def test_bad_data(self):
         self.expect_nothing(1, 'too few line stops: 0', content=database(made(), 'DELETE FROM SOF_VEST').read_bytes())
-        self.assertEqual([], self.events())
-
-    def test_no_issue(self):
-        self.github = FakeGitHub(author='somebody')
-        self.expect_nothing(1, 'there is no open issue')
+        self.assertEqual('refused', self.left()['kind'])
 
     def test_somebody_pushed_before(self):
         checkout = self.server.checkout()
@@ -146,25 +129,24 @@ class StoppedInTheMiddle(Publishing):
     def stop_after_the_data(self, content):
         self.server.hook('pre-receive', NO_CONFIG)
         self.assertEqual(1, self.start('publish', content=content))
-        self.assertEqual(([DATA_COMMIT], 162, []), (self.server.log(), self.server.number(), self.events()))
+        self.assertEqual(([DATA_COMMIT], 162, 'stopped'), (self.server.log(), self.server.number(), self.left()['kind']))
         self.assertIn('server is broken', self.page.read_text())
         self.server.no_hook('pre-receive')
 
     def next_run(self, content, today=MONDAY):
-        self.assertEqual(plan.PUBLISH, plan.decide('schedule', '', day(today), lambda: plan.read_state(self.server.checkout(), issue.events(self.github, 7))).mode)
-        return self.start('publish', today, content, event='schedule', action='')
+        return self.start('publish', today, content)
 
     def test_the_public_address_stays_old(self):
         self.server.no_hook('post-receive')
         self.assertEqual(1, self.start('publish', content=changed()))
-        self.assertEqual(([DATA_COMMIT], 162, []), (self.server.log(), self.server.number(), self.events()))
+        self.assertEqual(([DATA_COMMIT], 162, 'stopped'), (self.server.log(), self.server.number(), self.left()['kind']))
         self.assertIn('the public address did not give the new database', self.page.read_text())
 
     def test_the_next_run_ends_the_work(self):
         self.stop_after_the_data(changed())
         self.assertEqual(0, self.next_run(changed()))
         self.assertEqual([DATA_COMMIT, ('[11.01.2027] Update Vehicle and Stations', 'github-actions[bot]', [CONFIG])], self.server.log())
-        self.assertEqual((163, sha(changed()), [('published', 163)]), (self.server.number(), self.data(), self.events()))
+        self.assertEqual((163, sha(changed())), (self.server.number(), self.data()))
 
     def test_the_next_run_has_newer_data(self):
         self.stop_after_the_data(changed())
@@ -182,7 +164,7 @@ class StoppedInTheMiddle(Publishing):
         """8 lines go in the unfinished database, 4 more on the next day. That is 12 against the version the phones have."""
         self.stop_after_the_data(changed('X', *without_lines(8)))
         self.assertEqual(1, self.next_run(changed('X', *without_lines(12))))
-        self.assertEqual((1, 162, [('lines-missing', 162)]), (len(self.server.log()), self.server.number(), self.events()))
+        self.assertEqual((1, 162, 'lines'), (len(self.server.log()), self.server.number(), self.left()['kind']))
         self.assertIn('lines removed: 12, the limit is 10', self.page.read_text())
 
     def test_the_next_run_has_bad_data(self):
@@ -193,7 +175,7 @@ class StoppedInTheMiddle(Publishing):
     def test_somebody_pushes_between_the_two(self):
         self.before_the_number(self.server.somebody_pushes)
         self.assertEqual(1, self.start('publish', content=changed()))
-        self.assertEqual((['Something else'], 162, []), ([commit[0] for commit in self.server.log()[1:]], self.server.number(), self.events()))
+        self.assertEqual((['Something else'], 162, 'stopped'), ([commit[0] for commit in self.server.log()[1:]], self.server.number(), self.left()['kind']))
         self.assertEqual(0, self.next_run(changed()))
         self.assertEqual((3, 163), (len(self.server.log()), self.server.number()))
 
@@ -211,7 +193,7 @@ class TwoRuns(Publishing):
         self.before_the_number(lambda: codes.append(self.start('publish', content=changed())))
         codes.append(self.start('publish', content=changed()))
         self.assertEqual([0, 1], codes)
-        self.assertEqual(([DATA_COMMIT, NUMBER_COMMIT], 163, [('published', 163)]), (self.server.log(), self.server.number(), self.events()))
+        self.assertEqual(([DATA_COMMIT, NUMBER_COMMIT], 163), (self.server.log(), self.server.number()))
 
     def test_the_second_one_starts_in_the_middle_with_other_data(self):
         codes = []
@@ -219,70 +201,41 @@ class TwoRuns(Publishing):
         codes.append(self.start('publish', content=changed()))
         self.assertEqual([0, 1], codes)
         self.assertEqual([DATA_COMMIT[0], DATA_COMMIT[0], NUMBER_COMMIT[0]], [commit[0] for commit in self.server.log()])
-        self.assertEqual((163, sha(changed('OTHER')), [('published', 163)]), (self.server.number(), self.data(), self.events()))
+        self.assertEqual((163, sha(changed('OTHER'))), (self.server.number(), self.data()))
 
     def test_the_second_one_starts_after_the_first(self):
         self.assertEqual(0, self.start('publish', content=changed()))
-        self.assertEqual(0, self.start('publish', content=changed(), event='schedule', action=''))
         self.assertEqual(0, self.start('publish', content=changed()))
-        self.assertEqual((2, 163, [('published', 163), ('no-change', 163)]), (len(self.server.log()), self.server.number(), self.events()))
+        self.assertEqual(0, self.start('publish', content=changed()))
+        self.assertEqual((2, 163), (len(self.server.log()), self.server.number()))
 
 
 class MissingLines(Publishing):
 
-    def setUp(self):
-        super().setUp()
-        self.twelve = changed('X', *without_lines(12))
-        self.assertEqual(1, self.start('publish', FRIDAY, self.twelve))
-        self.assertEqual(([], [('lines-missing', 162)]), (self.server.log(), self.events()))
+    def test_they_go_out_only_with_the_check_mark(self):
+        twelve = changed('X', *without_lines(12))
+        for _ in range(2):      # the same lines are missing again: still no
+            self.assertEqual(1, self.start('publish', content=twelve))
+            self.assertEqual(([], 162, 'lines'), (self.server.log(), self.server.number(), self.left()['kind']))
+        self.assertEqual(12, len(self.left()['lines']))
+        self.assertEqual(0, self.start('publish', content=twelve, stopped='true'))
+        self.assertEqual((163, sha(twelve)), (self.server.number(), self.data()))
 
-    def test_the_comment(self):
-        body = self.github.comments[0]['body']
-        missing = issue.events(self.github, 7)[0].lines
-        self.assertEqual(12, len(missing))
-        for line in missing:
-            self.assertRegex(body.split('\n', 1)[1], r'%s\b' % line)
-        self.assertIn('The second try is on 12.01.2027 or later', body)
-
-    def test_the_same_lines_go_out_after_two_working_days(self):
-        self.assertEqual(1, self.start('publish', MONDAY, self.twelve))
-        self.assertEqual((162, 1), (self.server.number(), len(self.github.comments)))
-        self.assertEqual(0, self.start('publish', TUESDAY, self.twelve, event='schedule', action=''))
-        self.assertEqual((163, sha(self.twelve), [('lines-missing', 162), ('published', 163)]), (self.server.number(), self.data(), self.events()))
-
-    def test_the_lines_are_back(self):
-        self.assertEqual(0, self.start('publish', TUESDAY, changed()))
-        self.assertEqual((163, sha(changed())), (self.server.number(), self.data()))
-
-    def test_other_lines_start_again(self):
-        thirteen = changed('X', *without_lines(13))
-        self.assertEqual(1, self.start('publish', TUESDAY, thirteen))
-        self.assertEqual((162, 2), (self.server.number(), len(self.github.comments)))
-        self.assertEqual(1, self.start('publish', '2027-01-13', thirteen))
-        self.assertEqual(0, self.start('publish', '2027-01-14', thirteen))
-        self.assertEqual(163, self.server.number())
-
-    def test_a_second_fault_is_final(self):
-        self.assertEqual(1, self.start('publish', TUESDAY, changed('X', *without_lines(12), "UPDATE SOF_STAT SET STAT_LATITUDE = '' WHERE PK_STAT_ID = 5")))
-        self.assertEqual((162, 1), (self.server.number(), len(self.github.comments)))
-
-    def test_a_stranger_cannot_give_the_yes(self):
-        body = self.github.comments.pop()['body']
-        self.github.write(body, 'somebody', 'User')
-        self.assertEqual(1, self.start('publish', TUESDAY, self.twelve))
-        self.assertEqual((162, [('lines-missing', 162)]), (self.server.number(), self.events()))
+    def test_the_check_mark_opens_nothing_else(self):
+        self.assertEqual(1, self.start('publish', content=changed('X', *without_lines(12), "UPDATE SOF_STAT SET STAT_LATITUDE = '' WHERE PK_STAT_ID = 5"), stopped='true'))
+        self.assertEqual(([], 162, 'refused'), (self.server.log(), self.server.number(), self.left()['kind']))
 
 
 class Restore(Publishing):
 
     def test_an_earlier_version_gets_a_higher_number(self):
-        self.assertEqual(0, self.start('restore', '2027-01-09', version=161))     # a Saturday: the calendar is only for new data
+        self.assertEqual(0, self.start('restore', '2027-01-09', version=161))
         date = '[09.01.2027] Update Vehicle and Stations'
         self.assertEqual([(date + ' (data)', 'github-actions[bot]', sorted(releases.DATA_FILES)), (date, 'github-actions[bot]', [CONFIG])], self.server.log())
         self.assertEqual(163, self.server.number())
         for path in releases.DATA_FILES:
             self.assertEqual(sha(published(161, path)), sha(self.server.file(path)))
-        self.assertEqual([('restored', 163)], self.events())
+        self.assertIsNone(self.left())
         self.assertIn('| lines added | 1: BUS 40 |', self.page.read_text())
 
     def test_and_back_again(self):
@@ -297,7 +250,7 @@ class Restore(Publishing):
         for version, text in ((162, 'version 162 is the current one'), (134, 'version 134 was never published'), (170, 'version 170 was never published'), ('', 'restore needs the number of a version')):
             self.assertEqual(1, self.start('restore', version=version))
             self.assertIn(text, self.page.read_text())
-        self.assertEqual(([], 162, []), (self.server.log(), self.server.number(), self.events()))
+        self.assertEqual(([], 162, 'stopped'), (self.server.log(), self.server.number(), self.left()['kind']))
 
     def test_a_broken_one_is_refused(self):
         seed = self.server.checkout()

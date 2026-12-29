@@ -16,15 +16,14 @@ import datetime
 import hashlib
 import http.client
 import os
+import re
 import sys
 import tempfile
 import time
 import urllib.request
 
-import calendar_rules
+import failure
 import gate
-import issue
-import plan
 import releases
 import summary
 from releases import CONFIG, DATABASE, DATABASE_COPY, INFORMATION, METRO, Problem, file_at, git
@@ -49,7 +48,6 @@ class Outcome:
     title: str
     text: str
     result: gate.Result
-    event: issue.Event = None
 
 
 def public_sha(address):
@@ -93,6 +91,20 @@ def commit_and_push(target, files, message):
         raise Problem('the push was refused, maybe somebody else pushed meanwhile. Nothing was overwritten. %s' % problem)
 
 
+def look(old, new, limits=True):
+    """The gate, for two databases in memory."""
+    with tempfile.TemporaryDirectory() as folder:
+        paths = [os.path.join(folder, name) for name in ('old.db', 'new.db')]
+        for path, content in zip(paths, (old, new)):
+            with open(path, 'wb') as file:
+                file.write(content)
+        return gate.compare(*paths, limits=limits)
+
+
+def same_data(one, other):
+    return look(one, other, limits=False).verdict == gate.NO_CHANGE
+
+
 def release(target, files, today, steps):
     """The two commits. Gives the new number."""
     repo = target.repo
@@ -102,10 +114,10 @@ def release(target, files, today, steps):
     number = releases.released(repo).number
     if releases.number_in(config) != number:
         raise Problem('configuration.xml has no clear version number')
-    message = '[%s] Update Vehicle and Stations' % calendar_rules.show(today)
+    message = '[%s] Update Vehicle and Stations' % releases.show(today)
 
     # An earlier run can have pushed this database already, and stopped before the number.
-    if not plan.same_data(file_at(repo, 'HEAD', DATABASE), files[DATABASE]):
+    if not same_data(file_at(repo, 'HEAD', DATABASE), files[DATABASE]):
         with steps.step('Push the database, without its number'):
             commit_and_push(target, files, message + ' (data)')
     with steps.step('Wait until the public address gives the new database'):
@@ -115,99 +127,72 @@ def release(target, files, today, steps):
     return number + 1
 
 
-def compare(repo, commit, new, limits=True):
-    """The gate, with the released database as the old one. A database without a number never counts as the old one."""
-    with tempfile.TemporaryDirectory() as folder:
-        paths = [os.path.join(folder, name) for name in ('old.db', 'new.db')]
-        for path, content in zip(paths, (file_at(repo, commit, DATABASE), new)):
-            with open(path, 'wb') as file:
-                file.write(content)
-        return gate.compare(*paths, limits=limits)
+def is_unfinished(repo, release):
+    """True when a run stopped after it pushed the database and before it pushed the number."""
+    return not same_data(file_at(repo, release.commit, DATABASE), file_at(repo, 'HEAD', DATABASE))
 
 
-def publish(target, folder, state, today, steps):
+def publish(target, folder, today, steps):
     def made(name):
         with open(os.path.join(folder, name), 'rb') as file:
             return file.read()
 
     day = datetime.date.fromisoformat(made('day.txt').decode())
     if day != today:
-        raise Problem('the new database is from %s. Start a new run' % calendar_rules.show(day))
-    database = made('sofbus24.db')
+        raise Problem('the new database is from %s. Start a new run' % releases.show(day))
+    database, now = made('sofbus24.db'), releases.released(target.repo)
     files = {DATABASE: database, DATABASE_COPY: database, INFORMATION: made('Information.txt'), METRO: made('metro_coordinates.properties')}
-    number = state.release.number
     with steps.step('Check the new database'):
-        result = compare(target.repo, state.release.commit, database)
-        verdict, reason = plan.judge(result, state, today)
+        result = look(file_at(target.repo, now.commit, DATABASE), database)
     print(gate.report(result), flush=True)
-
-    if verdict == plan.GO:
-        number = release(target, files, today, steps)
-        return Outcome(0, 'Version %d is published' % number, 'It follows version %d. Reason: %s.' % (number - 1, reason), result,
-                       issue.Event(issue.PUBLISHED, today, number, frozenset()))
-    if verdict == plan.NOTHING_NEW:
-        return Outcome(0, 'Nothing is published, nothing changed', 'Version %d is still right.' % number, result,
-                       issue.Event(issue.NOTHING_NEW, today, number, frozenset()))
-    if verdict == plan.FIRST_REFUSAL:
-        event = issue.Event(issue.LINES_MISSING, today, number, frozenset(result.missing_lines))
-        text = ('Too many lines are missing against version %d. The second try is on %s or later. If the same lines are missing then, it is a real change and the new database is published. If they are back, the complete database is published.'
-                % (number, calendar_rules.show(plan.second_try_day(event))))
-        return Outcome(1, 'REFUSED, too many lines are missing', text, result, event)
-    return Outcome(1, 'REFUSED', reason, result)
+    if not gate.allowed(result):
+        return Outcome(1, 'REFUSED', 'Version %d stays.' % now.number, result)
+    # After an unfinished run the complete database goes out again, also without a change.
+    if result.verdict == gate.NO_CHANGE and not is_unfinished(target.repo, now):
+        return Outcome(0, 'Nothing is published, nothing changed', 'Version %d is still right.' % now.number, result)
+    number = release(target, files, today, steps)
+    return Outcome(0, 'Version %d is published' % number, 'It follows version %d.' % now.number, result)
 
 
-def restore(target, version, state, today, steps):
-    current = state.release.number
-    if version == current:
-        raise Problem('version %d is the current one' % version)
-    with steps.step('Find and check version %d' % version):
-        commit = releases.find(target.repo, version)
+def restore(target, version, today, steps):
+    now = releases.released(target.repo)
+    if not re.fullmatch('[0-9]{1,6}', version):
+        raise Problem('restore needs the number of a version')
+    if int(version) == now.number:
+        raise Problem('version %s is the current one' % version)
+    with steps.step('Find and check version ' + version):
+        commit = releases.find(target.repo, int(version))
         if not commit:
-            raise Problem('version %d was never published' % version)
+            raise Problem('version %s was never published' % version)
         files = {path: file_at(target.repo, commit, path) for path in (DATABASE, INFORMATION, METRO)}
         files[DATABASE_COPY] = files[DATABASE]
-        result = compare(target.repo, state.release.commit, files[DATABASE], limits=False)
+        result = look(file_at(target.repo, now.commit, DATABASE), files[DATABASE], limits=False)
     print(gate.report(result), flush=True)
     if result.verdict == gate.REFUSED:
-        return Outcome(1, 'REFUSED, version %d cannot come back' % version, 'The app of today needs a whole database.', result)
-    if result.verdict == gate.NO_CHANGE and not state.unfinished:
-        return Outcome(1, 'REFUSED, version %d has the same data as the current one' % version, 'Nothing would change.', result)
+        return Outcome(1, 'REFUSED, version %s cannot come back' % version, 'The app of today needs a whole database.', result)
+    if result.verdict == gate.NO_CHANGE and not is_unfinished(target.repo, now):
+        raise Problem('version %s has the same data as the current one' % version)
     number = release(target, files, today, steps)
-    return Outcome(0, 'Version %d is published' % number, 'It has the data of version %d again. It follows version %d.' % (version, current), result,
-                   issue.Event(issue.RESTORED, today, number, frozenset()))
+    return Outcome(0, 'Version %d is published' % number, 'It has the data of version %s again. It follows version %d.' % (version, now.number), result)
 
 
 def main(mode, folder=None, target=None):
     target = target or Target()
-    steps, today = summary.Steps(), calendar_rules.today()
-    title, facts, code = 'Stopped', [], 1
+    steps, today = summary.Steps(), releases.today()
     try:
-        with steps.step('Look at the calendar and the last update'):
-            now, found = plan.from_environment(target.repo, today)
-        # Hours can be between the first job and this one, so the plan of now counts.
-        if now.mode != mode:
-            title, facts, code = 'Nothing is published', [('Reason', now.reason)], int(now.failed)
-        else:
-            if mode == plan.PUBLISH:
-                outcome = publish(target, folder, found['state'], today, steps)
-            else:
-                outcome = restore(target, int(os.environ['VERSION']), found['state'], today, steps)
-            title, code = outcome.title, outcome.code
-            facts = [('Why', reason) for reason in outcome.result.reasons] + gate.facts(outcome.result)
-            if outcome.event:
-                with steps.step('Write into the issue'):
-                    issue.comment(found['api'], found['issue'], outcome.event,
-                                  '**%s**\n\n%s\n\n%s' % (title, outcome.text, summary.table(('What', 'Old and new'), facts)))
-            facts.insert(0, ('Text', outcome.text))
+        outcome = publish(target, folder, today, steps) if mode == 'publish' else restore(target, os.environ['VERSION'], today, steps)
     except Problem as problem:
-        facts.insert(0, ('Problem', str(problem)))
-        code = 1
-    summary.write(title, facts, steps)
-    return code
+        summary.write('Stopped', [('Problem', str(problem))], steps)
+        failure.tell(failure.STOPPED, [str(problem)])
+        return 1
+    summary.write(outcome.title, [('Text', outcome.text)] + [('Why', reason) for reason in outcome.result.reasons] + gate.facts(outcome.result), steps)
+    if outcome.code:
+        failure.tell_result(outcome.result)
+    return outcome.code
 
 
 if __name__ == '__main__':
-    if sys.argv[1:2] == [plan.PUBLISH] and len(sys.argv) == 3 or sys.argv[1:] == [plan.RESTORE]:
+    if sys.argv[1:2] == ['publish'] and len(sys.argv) == 3 or sys.argv[1:] == ['restore']:
         sys.exit(main(*sys.argv[1:]))
     print(__doc__)
     sys.exit(1)
